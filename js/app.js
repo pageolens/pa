@@ -560,9 +560,11 @@ const pages = {
   about() {
     const used = h('span.small', null, '…');
     navigator.storage?.estimate?.().then(e => { used.textContent = sizeText(e.usage || 0); });
+    const offlineText = h('span.small', null, '…');
+    worksOffline().then(ok => { offlineText.textContent = ok ? 'Yes' : 'Not yet, keep it open with internet'; });
     const waiting = store.photos.filter(p => !p.kept).length;
     return page('Storage and privacy', back, [
-      h('div.row', null, h('span', null, 'Space used'), used), h('div.row', null, h('span', null, 'Photos only in this app'), h('span.small', null, '' + waiting)),
+      h('div.row', null, h('span', null, 'Works offline'), offlineText),h('div.row', null, h('span', null, 'Space used'), used), h('div.row', null, h('span', null, 'Photos only in this app'), h('span.small', null, '' + waiting)),
       small('Photos, names and locations stay on this phone. The app has no account and sends nothing.'),
       small('Save your photos to Photos or Files after each patrol. Deleting the app icon, or clearing Safari website data, also deletes the photos kept inside the app.', 'warn'),
       small('Luzon 1911 is good to about 17 m. PRS92 and Luzon 1911 are not for survey work.'), h('p', null, h('a', { href: 'LICENSES.txt', target: '_blank', style: 'color:var(--main)' }, 'Open-source licenses')),
@@ -884,11 +886,23 @@ async function offline() {
   if (!('serviceWorker' in navigator)) return;
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); });
+  await register(had);
+}
+async function register(had) {
   const reg = await navigator.serviceWorker.register('sw.js');
   const ready = () => { if (reg.waiting && navigator.serviceWorker.controller) { update = reg.waiting; if (cam.box) toast('A new version is ready in Settings.'); } };
+  const follow = worker => worker?.addEventListener('statechange', () => {
+    ready();
+    // In a browser tab it would mislead: the installed iPhone app keeps its own copy.
+    if (worker.state === 'activated' && !had && (installed || state.setupDone)) toast('Ready to work offline');
+    if (worker.state === 'redundant' && !reg.active) setTimeout(() => register(had).catch(e => console.error(e)), 10000);
+  });
   ready();
-  reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', ready));
+  const first = reg.installing;
+  follow(first);
+  reg.addEventListener('updatefound', () => { if (reg.installing !== first) follow(reg.installing); });
 }
+const worksOffline = async () => !!(await navigator.serviceWorker?.getRegistration())?.active;
 
 (async () => {
   try {

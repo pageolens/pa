@@ -1,37 +1,38 @@
-const VERSION = '28cde46ec8';
+const VERSION = 'b5f8c72c23';
 const FILES = [
-  './',
-  './LICENSES.txt',
-  './app.css',
-  './fonts/noto-serif-latin-wght-normal.woff2',
-  './fonts/roboto-condensed-latin-ext-wght-normal.woff2',
-  './fonts/roboto-condensed-latin-wght-normal.woff2',
-  './fonts/roboto-latin-ext-wght-normal.woff2',
-  './fonts/roboto-latin-wght-normal.woff2',
-  './fonts/roboto-mono-latin-ext-wght-normal.woff2',
-  './fonts/roboto-mono-latin-wght-normal.woff2',
-  './icons/icon-180.png',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './img/logo.svg',
-  './img/scene.jpg',
-  './js/app.js',
-  './js/core.js',
-  './js/north.js',
-  './js/photo.js',
-  './js/sensors.js',
-  './js/stamp.js',
-  './js/store.js',
-  './js/ui.js',
-  './manifest.webmanifest',
+  ['./', 'sha256-SDx6GibB84rDllsCwhI/uFCa2LlX0txQdGHpKsnK2EY='],
+  ['./LICENSES.txt', 'sha256-C7T8J6853e1hHPUEnNcWQ3BSY1RcjAy3gxl7NfkOEXU='],
+  ['./app.css', 'sha256-DpKpKTTwat8HxBJUkcm9pYmg1l4YIodCz97PU5bKpS0='],
+  ['./fonts/noto-serif-latin-wght-normal.woff2', 'sha256-tdoVQUs3w1ffbooyzgW3jX2ocR19ceZsUmRrIN3UVzI='],
+  ['./fonts/roboto-condensed-latin-ext-wght-normal.woff2', 'sha256-53umr6nVH6n1gxCqYetjEplD9wpIBPNCA9fpYsezqXg='],
+  ['./fonts/roboto-condensed-latin-wght-normal.woff2', 'sha256-/DoO0T4WvhrnORl3KGc0SRirVyE1QdZSjDTr1ZjXmy4='],
+  ['./fonts/roboto-latin-ext-wght-normal.woff2', 'sha256-izcgNJnbj1DFPrKB2Fo2uSNYdM67rfrWTv4FvvuliHE='],
+  ['./fonts/roboto-latin-wght-normal.woff2', 'sha256-8+rBpB21f95vfDY7mYq5Al1gqlt7iauDKHw8q36wWpo='],
+  ['./fonts/roboto-mono-latin-ext-wght-normal.woff2', 'sha256-QSaYM0jOQhByqhpj7Ir3/Dec3gtKLecreyp1xION4OM='],
+  ['./fonts/roboto-mono-latin-wght-normal.woff2', 'sha256-2GmahurA5A/Z4RSSu06DEy1UXXRNUNYm0AQECrKvxko='],
+  ['./icons/icon-180.png', 'sha256-2pXM/cQaefHVBClz3xsZy60I9MyrH7xJd2WUHkEo+uc='],
+  ['./icons/icon-192.png', 'sha256-6yNwixmk7hjbkr35t8eFQXdUG01lsnHdo6AxnwA7eSo='],
+  ['./icons/icon-512.png', 'sha256-DL8SVOuAvWN4f6c1zIJLWjP5DphlF9CcuW1XnQHudMU='],
+  ['./img/logo.svg', 'sha256-VBvRZ019bCKsU2d47wkA2Kwy9q5b6gzVAR8FsAfIEh8='],
+  ['./img/scene.jpg', 'sha256-8Wk3OVgKVbkI2c6nYg2eiPPR9MP8FublwY8IJanRFQE='],
+  ['./js/app.js', 'sha256-kA5FrsXL1jV682O29o5juFNzVddKFnaI+XEOR+7arLQ='],
+  ['./js/core.js', 'sha256-hnP3b93ws7GhmW3A8j8YsKgGUNSDWs25UFYWOq1BTHM='],
+  ['./js/north.js', 'sha256-aD4y78ta1pbNnchS8gm7TqgJq+Bt7LyF09CEyc+nen0='],
+  ['./js/photo.js', 'sha256-RJDnvHZESYKlgRTLTyfgCy73sD+ZDPC312gNon430ME='],
+  ['./js/sensors.js', 'sha256-4bKx6UJoDtuULJx8TpnvAvOeGn7o2u8wXZlmNoBt9BM='],
+  ['./js/stamp.js', 'sha256-WSWIjyadTNA4pqcovv4oTSo7M43ws0t1gRYLwm2cqEc='],
+  ['./js/store.js', 'sha256-KOw6eDy3dH0QybKruQVR0zuY25sNhvdNaUQoS690UUU='],
+  ['./js/ui.js', 'sha256-d048gMdhIvBtAeHjo6mGxYnY4kTT0cjTn1gLc0fRJxM='],
+  ['./manifest.webmanifest', 'sha256-/1FrRDtsrtuofS+N6WIDIfWT7aOyTH4qiC6LeVG24Z4='],
 ];
 // ---
 const CACHE = 'pageolens-' + VERSION;
 
-// Everything is stored on the first visit, so the app opens without a signal.
+// Everything is stored on the first visit, so the app opens without a signal. A file that does not match
+// its fingerprint stops the whole install, and the page tries again.
 self.addEventListener('install', e => e.waitUntil((async () => {
   const cache = await caches.open(CACHE);
-  await cache.addAll(FILES.map(f => new Request(f, { cache: 'reload' })));
+  await cache.addAll(FILES.map(([f, integrity]) => new Request(f, { cache: 'reload', integrity })));
 })()));
 
 self.addEventListener('activate', e => e.waitUntil((async () => {
