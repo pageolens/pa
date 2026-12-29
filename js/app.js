@@ -236,10 +236,9 @@ function tick() {
   const from = Math.max(y, topBar) - y, hh = Math.min(y + whole, vh - bottomBar) - y - from, dpr = Math.min(devicePixelRatio, 3);
   Object.assign(c.frame.style, { width: w + 'px', height: whole + 'px', top: y + 'px', left: (vw - w) / 2 + 'px' });
   Object.assign(c.overlay.style, { top: from + 'px', height: hh + 'px' });
-  // Behind the buttons the picture fades out instead of ending in a line through them.
+  // A picture that would end in the middle of the buttons stops above them instead. The photo keeps that last part.
   const under = y + whole - (vh - bottomBar);
-  c.frame.style.setProperty('--under', under > 1 && y + whole < vh - 1 ? under + 'px' : '0px');
-  c.top.className = 'top' + (across ? '' : y === 0 ? ' shaded' : y < topBar ? ' bare' : '');
+  c.frame.style.setProperty('--under', !across && under > 1 && y + whole < vh - 1 ? under + 'px' : '0px');
   c.ratios.style.top = across ? '' : topBar - 4 + 'px';
   const shot = currentShot();
   const turn = pose.turn;

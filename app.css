@@ -110,11 +110,13 @@ dialog .ends { display: flex; flex-wrap: wrap; justify-content: flex-end; margin
 .view { position: absolute; inset: 0; overflow: hidden; display: grid; place-items: center; touch-action: none; }
 .top, .bottom { position: absolute; left: 0; right: 0; }
 .top { top: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 8px env(safe-area-inset-left); }
-.shaded { background: linear-gradient(#000a 85%, #0000); }
-.bare .tools button, .bare .tools small, .bare .tools span { color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000; }
-.bare .tools svg { filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000a); }
-.frame::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--under, 0); background: linear-gradient(#0000, #000); pointer-events: none; }
-.bottom { bottom: 0; padding: 6px env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: linear-gradient(#0000, #000a 12%); }
+/* Nothing darkens the picture. A thin dark edge keeps white text and icons readable against a bright sky. */
+.gps, .tools, .stops, .pencil { text-shadow: 0 0 2px #000, 0 0 3px #000; }
+.tools svg, .pencil svg, .flip svg { filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000a); }
+.last, .shutter { box-shadow: 0 0 0 1px #0006, inset 0 0 0 1px #0006; }
+.gps b::before { box-shadow: 0 0 2px #000; }
+.frame::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--under, 0); background: #000; pointer-events: none; }
+.bottom { bottom: 0; padding: 6px env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .gps { display: flex; align-items: center; padding: 6px 20px 2px; min-height: 28px; }
 .gps > div { flex: 1; min-width: 0; }
 .gps b { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; }
@@ -124,7 +126,7 @@ dialog .ends { display: flex; flex-wrap: wrap; justify-content: flex-end; margin
 .stops { flex: 1; display: flex; justify-content: center; gap: 2px; }
 .stops button { width: 48px; height: 40px; border-radius: 20px; font-size: 14px; color: #fff; }
 .stops .on { background: #101614cc; color: var(--main); font-weight: 700; }
-.tools button { flex: 1; min-width: 0; padding: 6px 0; display: grid; justify-items: center; gap: 2px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.tools button { flex: 1; min-width: 0; padding: 6px 0; display: grid; justify-items: center; gap: 2px; font-size: 12px; color: #fff; white-space: nowrap; }
 .tools svg, .tools b { height: 24px; color: var(--on); } .tools b { font-size: 16px; line-height: 24px; }
 .ratios { position: absolute; left: 20px; right: 20px; background: var(--bg); border-radius: 10px; }
 .ratios .choice { margin: 0; }
