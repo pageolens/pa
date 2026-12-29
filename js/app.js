@@ -68,6 +68,8 @@ function show() {
   app.querySelectorAll('.page').forEach(p => p.remove());
   const top = stack.at(-1);
   cam.box?.toggleAttribute('inert', !!top);
+  // A covered camera is not drawn, which saves battery.
+  if (cam.box) cam.box.style.visibility = top ? 'hidden' : '';
   if (top) app.append(pages[top.name](top.params)); else tick();
 }
 /** Draws the page again in place, for changes that add or remove controls. */

@@ -1,4 +1,4 @@
-const VERSION = '8a805e5b38';
+const VERSION = '2b7cc98aa9';
 const FILES = [
   './',
   './LICENSES.txt',
@@ -15,7 +15,6 @@ const FILES = [
   './icons/icon-512.png',
   './img/logo.svg',
   './img/scene.jpg',
-  './index.html',
   './js/app.js',
   './js/core.js',
   './js/north.js',
@@ -46,7 +45,9 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const hit = await cache.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true });
+    // The start page is kept as './' only, because some hosts redirect index.html.
+    const start = e.request.mode === 'navigate' && !e.request.url.includes('.txt');
+    const hit = await cache.match(start ? './' : e.request, { ignoreSearch: true });
     return hit || fetch(e.request);
   })());
 });

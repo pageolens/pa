@@ -7,8 +7,14 @@ const MAX_PIXELS = 16_700_000; // The largest canvas an iPhone allows.
 const canvasOf = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.round(w), height: Math.round(h) });
 /** iPhones free canvas memory late unless it is emptied by hand. */
 const release = c => { c.width = c.height = 0; };
-export const toJpeg = (canvas, quality) => new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('the picture could not be made')), 'image/jpeg', quality));
-const toPng = canvas => new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('the picture could not be made')), 'image/png'));
+/** Chrome's toBlob waits for an idle moment, which can take seconds beside a live camera, so there the picture is made at once. */
+const encode = (canvas, type, quality) => new Promise((ok, no) => {
+  const done = b => b?.size ? ok(b) : no(new Error('the picture could not be made'));
+  if (!('requestIdleCallback' in window)) { canvas.toBlob(done, type, quality); return; }
+  done(new Blob([Uint8Array.from(atob(canvas.toDataURL(type, quality).split(',')[1] || ''), c => c.charCodeAt(0))], { type }));
+});
+export const toJpeg = (canvas, quality) => encode(canvas, 'image/jpeg', quality);
+const toPng = canvas => encode(canvas, 'image/png');
 
 export async function decode(blob) {
   const img = new Image();
