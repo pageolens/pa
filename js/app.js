@@ -94,7 +94,7 @@ function setTheme() {
 
 const cam = { box: null, video: null, stream: null, front: false, zoom: 1, countdown: 0, timer: null, torch: false, canZoom: null, problem: '' };
 const wide = () => ['R16_9', 'FULL'].includes(settings().camera.ratio);
-const ratioOf = () => ({ SQUARE: 1, R4_3: 4 / 3, R16_9: 16 / 9, FULL: Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height) })[settings().camera.ratio];
+const ratioOf = () => ({ SQUARE: 1, R4_3: 4 / 3, R16_9: 16 / 9, FULL: Math.max(innerWidth, innerHeight) / Math.min(innerWidth, innerHeight) })[settings().camera.ratio];
 /** Width over height, so the saved photo is exactly what the preview shows. */
 const frameShape = () => innerWidth > innerHeight ? ratioOf() : 1 / ratioOf();
 const RATIOS = [['SQUARE', '1:1'], ['R4_3', '4:3'], ['R16_9', '16:9'], ['FULL', 'Full']];
@@ -133,7 +133,8 @@ function setZoom(z) {
   if (cam.canZoom) cam.stream?.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom: cam.zoom }] }).catch(() => { cam.canZoom = null; });
   const digital = cam.canZoom ? 1 : cam.zoom;
   cam.video.style.transform = `scale(${cam.front ? -digital : digital}, ${digital})`;
-  cam.zoomText.textContent = cam.zoom > 1.04 ? cam.zoom.toFixed(1) + '×' : '';
+  const stops = [...cam.parts.stops.children], at = [1, 2, 4], near = at.reduce((a, b) => Math.abs(b - cam.zoom) < Math.abs(a - cam.zoom) ? b : a);
+  stops.forEach((b, i) => { const on = at[i] === near; b.className = on ? 'on' : ''; b.textContent = (on ? cam.zoom.toFixed(Math.abs(cam.zoom - Math.round(cam.zoom)) < 0.05 ? 0 : 1) : at[i]) + '×'; });
 }
 
 function buildCamera() {
@@ -152,16 +153,15 @@ function buildCamera() {
     area: h('div'), details: h('div.small'), user: h('button', { onclick: () => go('users') }),
     last: h('button.last', { onclick: () => go('photos') }), shutter: h('button.shutter', { onclick: () => press(false) }),
   };
-  cam.zoomText = h('div.zoom');
   cam.video = h('video', { playsinline: true, muted: true, autoplay: true });
   cam.video.muted = true;
   c.frame = h('div.frame', null, cam.video, c.lines, c.level, c.overlay);
-  c.view = h('div.view', null, c.frame, c.count, cam.zoomText, c.problem);
-  cam.box = h('section.camera', null,
-    h('div.gps', null, h('div', { role: 'status' }, c.status, c.where), c.allow),
-    h('div.tools', null, c.flash, c.ratio, c.timer, c.grid, c.phone, c.settings), c.ratios, c.view,
-    h('div.who', null, h('button', { onclick: () => go('details') }, c.area, c.details), c.user),
+  c.view = h('div.view', null, c.frame, c.count, c.problem);
+  c.stops = h('div.stops', null, [1, 2, 4].map(z => h('button', { 'aria-label': 'Zoom ' + z, onclick: () => setZoom(z) }, z + '×')));
+  c.top = h('div.top', null, h('div.gps', null, h('div', { role: 'status' }, c.status, c.where), c.allow), h('div.tools', null, c.flash, c.ratio, c.timer, c.grid, c.phone, c.settings));
+  c.bottom = h('div.bottom', null, c.stops, h('div.who', null, h('button', { onclick: () => go('details') }, c.area, c.details), c.user),
     h('div.keys', null, c.last, c.shutter, h('button.flip', { 'aria-label': 'Switch camera', onclick: () => { cam.front = !cam.front; startCamera(); } }, icon('flip'))));
+  cam.box = h('section.camera', null, c.view, c.top, c.ratios, c.bottom);
   app.replaceChildren(cam.box);
 
   // Pinch to zoom
@@ -217,12 +217,18 @@ function tick() {
   c.problem.replaceChildren(...(cam.problem ? [cam.problem, second('Try again', startCamera)] : []));
   c.problem.hidden = !cam.problem;
 
-  // The frame takes the photo's shape, along or across like the screen.
+  // Upright, the picture is as wide as the screen. It sits between the bars when it fits, and runs under them when it does not.
   const [vw, vh] = [c.view.clientWidth, c.view.clientHeight];
   if (!vw || !vh) return;
-  const r = frameShape();
-  const w = Math.round(Math.min(vw, vh * r)), hh = Math.round(w / r), dpr = Math.min(devicePixelRatio, 3);
-  c.frame.style.width = w + 'px'; c.frame.style.height = hh + 'px';
+  const shape = frameShape(), across = getComputedStyle(c.top).display === 'contents';
+  const topBar = across ? 0 : c.top.offsetHeight, bottomBar = across ? 0 : c.bottom.offsetHeight;
+  const tall = Math.min(vw / shape, vh), w = Math.round(tall * shape), whole = Math.round(tall), room = vh - topBar - bottomBar;
+  const y = Math.round(tall <= room ? topBar + (room - tall) / 2 : Math.max(0, Math.min(topBar, vh - tall)));
+  // The stamp is shown clear of the buttons. In the photo itself it goes to the real edges.
+  const from = Math.max(y, topBar) - y, hh = Math.min(y + whole, vh - bottomBar) - y - from, dpr = Math.min(devicePixelRatio, 3);
+  Object.assign(c.frame.style, { width: w + 'px', height: whole + 'px', top: y + 'px', left: (vw - w) / 2 + 'px' });
+  Object.assign(c.overlay.style, { top: from + 'px', height: hh + 'px' });
+  c.ratios.style.top = across ? '' : topBar - 4 + 'px';
   const shot = currentShot();
   const turn = pose.turn;
   // Seconds matter only when the stamp shows them; the compass moves in whole degrees.

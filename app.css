@@ -103,43 +103,53 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 dialog h3 { margin: 0 0 8px; font-size: 21px; font-weight: 600; }
 dialog .ends { display: flex; flex-wrap: wrap; justify-content: flex-end; margin: 14px -8px -8px; }
 
-/* Camera */
-.camera { display: grid; grid-template: "gps" auto "tools" auto "view" minmax(0, 1fr) "who" auto "keys" auto / 100%; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-.gps { grid-area: gps; display: flex; align-items: center; padding: 6px 20px; min-height: 60px; }
+/* Camera. Always dark, so its colors do not spill onto the picture. */
+.camera { --bg: #101614; --on: #f1f4f2; --muted: #d3dbd7; --main: #ffc83d; --on-main: #101614; --raised: #1b2421; --line: #66736e; --good: #63d297; --warn: #ffc83d; --bad: #ff8a7a; color: var(--on); background: #000; }
+.view { position: absolute; inset: 0; overflow: hidden; display: grid; place-items: center; touch-action: none; }
+.top, .bottom { position: absolute; left: 0; right: 0; }
+.top { top: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 8px env(safe-area-inset-left); background: linear-gradient(#000a 85%, #0000); }
+.bottom { bottom: 0; padding: 6px env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: linear-gradient(#0000, #000a 12%); }
+.gps { display: flex; align-items: center; padding: 6px 20px; min-height: 58px; }
 .gps > div { flex: 1; min-width: 0; }
 .gps b { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
 .gps b::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
 .gps div div { font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.tools { grid-area: tools; display: flex; justify-content: space-between; padding: 0 8px; }
+.tools { display: flex; justify-content: space-between; padding: 0 8px; }
+.stops { display: flex; justify-content: center; gap: 6px; }
+.stops button { width: 48px; height: 40px; border-radius: 20px; font-size: 14px; color: #fff; }
+.stops .on { background: #101614cc; color: var(--main); font-weight: 700; }
 .tools button { flex: 1; min-width: 0; padding: 6px 0; display: grid; justify-items: center; gap: 2px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .tools svg, .tools b { height: 24px; color: var(--on); } .tools b { font-size: 16px; line-height: 24px; }
-.ratios { position: absolute; z-index: 1; left: 20px; right: 20px; top: calc(126px + env(safe-area-inset-top)); background: var(--bg); border-radius: 10px; }
+.ratios { position: absolute; left: 20px; right: 20px; background: var(--bg); border-radius: 10px; }
 .ratios .choice { margin: 0; }
-.view { grid-area: view; position: relative; display: grid; place-items: center; overflow: hidden; margin-top: 4px; touch-action: none; }
-.frame { position: relative; overflow: hidden; background: #000; }
+.frame { position: absolute; overflow: hidden; background: #000; }
 .frame video, .frame canvas, .frame .lines { position: absolute; inset: 0; width: 100%; height: 100%; }
 .frame video { object-fit: cover; }
 .frame canvas, .frame .lines, .level { pointer-events: none; }
+.frame canvas { bottom: auto; }
 .lines { background: linear-gradient(#fff8, #fff8) 33.33% 0 / 1px 100%, linear-gradient(#fff8, #fff8) 66.67% 0 / 1px 100%, linear-gradient(#fff8, #fff8) 0 33.33% / 100% 1px, linear-gradient(#fff8, #fff8) 0 66.67% / 100% 1px; background-repeat: no-repeat; }
 .level { position: absolute; left: 28%; width: 44%; top: 50%; height: 2px; background: #fff; }
 .level.ok { background: #63d297; }
-.count, .zoom { position: absolute; color: #fff; pointer-events: none; text-shadow: 0 1px 6px #000; }
-.count { font-size: 96px; font-weight: 700; } .zoom { top: 12px; font-weight: 600; }
+.count { position: absolute; color: #fff; pointer-events: none; text-shadow: 0 1px 6px #000; }
+.count { font-size: 96px; font-weight: 700; }
 .problem { position: absolute; padding: 24px; text-align: center; color: #fff; max-width: 420px; }
 .flash { position: absolute; inset: 0; background: #fff; pointer-events: none; animation: flash .25s forwards; } @keyframes flash { to { opacity: 0 } }
-.who { grid-area: who; display: flex; align-items: center; min-height: 56px; }
-.who button { padding: 8px 20px; min-height: 48px; } .who button:first-child { flex: 1; min-width: 0; text-align: left; }
+.who { display: flex; align-items: center; min-height: 48px; }
+.who button { padding: 4px 20px; min-height: 48px; } .who button:first-child { flex: 1; min-width: 0; text-align: left; }
 .who div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .who div:first-child { font-weight: 600; }
 .who button:last-child { color: var(--main); font-weight: 600; max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 0; }
-.keys { grid-area: keys; display: flex; align-items: center; justify-content: space-between; padding: 2px 28px 14px; }
+.keys { display: flex; align-items: center; justify-content: space-between; padding: 2px 28px 8px; }
 .last { width: 56px; height: 56px; border: 2px solid var(--on); border-radius: 10px; overflow: hidden; color: var(--muted); }
 .last img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .shutter { width: 76px; height: 76px; border-radius: 50%; border: 4px solid var(--on); padding: 5px; } .shutter::before { content: ""; display: block; height: 100%; border-radius: 50%; background: var(--on); }
 .shutter:active::before { transform: scale(.9); } .shutter:disabled { opacity: 1; } .shutter:disabled::before { background: var(--muted); animation: wait 1s infinite alternate; } @keyframes wait { to { opacity: .35 } }
 .flip { width: 56px; height: 56px; border-radius: 50%; background: var(--raised); display: grid; place-items: center; } .flip svg { width: 26px; }
 @media (orientation: landscape) and (max-height: 560px) {
-  .camera { grid-template: "view gps keys" auto "view tools keys" minmax(0, 1fr) "view who keys" auto / minmax(0, 1fr) 300px 96px; }
-  .keys { flex-direction: column-reverse; padding: 14px 4px; } .tools { flex-wrap: wrap; align-content: start; } .tools button { flex: 0 0 33%; padding: 10px 0; }
-  .view { margin: 0; } .ratios { left: auto; right: 100px; width: 292px; top: 70px; }
+  .camera { display: grid; grid-template: "view gps keys" auto "view tools keys" minmax(0, 1fr) "view stops keys" auto "view who keys" auto / minmax(0, 1fr) 300px 96px; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .top, .bottom { display: contents; }
+  .view { grid-area: view; position: relative; inset: auto; } .gps { grid-area: gps; } .stops { grid-area: stops; } .who { grid-area: who; }
+  .tools { grid-area: tools; flex-wrap: wrap; align-content: start; } .tools button { flex: 0 0 33%; padding: 10px 0; }
+  .keys { grid-area: keys; flex-direction: column-reverse; padding: 14px 4px; }
+  .ratios { left: auto; right: 100px; width: 292px; top: 70px; }
 }
 @media (prefers-reduced-motion: reduce) { .flash, .shutter:disabled::before { animation: none; opacity: 0 } .shutter:disabled::before { opacity: 1 } }
