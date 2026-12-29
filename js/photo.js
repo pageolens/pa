@@ -339,6 +339,7 @@ async function makePdf(photos, hide, counts, onStep) {
       await line([p.number, p.area].filter(s => s.trim()).join('  '), 11, true);
       await line([p.takenAt.replace('T', ' '), p.category, p.site, [p.user, p.userTitle].filter(Boolean).join(', ')].filter(s => s.trim()).join('  |  '), 9);
       await line(p.note, 9);
+      await line(core.areaLineOf(p, hide), 9);
       if (!hide) await line(p.latitude == null ? 'No GPS location' : ['WGS84', 'PRS92', 'LUZON1911'].map(d => {
         const c = core.coordinates(p.latitude, p.longitude, d, d === 'WGS84' ? 'DD' : 'GRID', 0);
         return `${c.label} ${c.value}`;

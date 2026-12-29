@@ -73,9 +73,31 @@ export async function setOwnLogos(own) {
 export async function deleteArea(id) {
   const t = db.transaction('files', 'readwrite');
   for (let i = 0; i < 3; i++) t.objectStore('files').delete(logoKey({ id, ownLogos: true }, i));
+  t.objectStore('files').delete('boundary' + id);
   await done(t);
   state.areas = state.areas.filter(a => a.id !== id);
   return save();
+}
+
+// Boundaries
+
+export async function boundaryText(id) { return await (await getFile('boundary' + id))?.text() || ''; }
+/** Kept as a file, with a mark on the area so that lists need not look for it. */
+export async function setBoundary(id, text) {
+  await putFile('boundary' + id, text ? new Blob([text], { type: 'text/plain' }) : null);
+  state.areas.find(a => a.id === id).boundary = !!text;
+  return save();
+}
+/** Compares the photos of an area with its boundary. [all] also judges again those that were checked before. */
+export function checkPhotos(name, check, all) {
+  const t = db.transaction('photos', 'readwrite');
+  photos = photos.map(p => {
+    if (p.area !== name || p.latitude == null || p.areaWhere && !all) return p;
+    const c = check(p.latitude, p.longitude, p.accuracyM), q = { ...p, areaWhere: c.where, areaMetres: c.metres };
+    t.objectStore('photos').put(q);
+    return q;
+  });
+  return done(t);
 }
 
 // People and places

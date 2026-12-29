@@ -1,5 +1,6 @@
 import * as core from './core.js';
 import * as store from './store.js';
+import * as map from './map.js';
 import { state } from './store.js';
 import { drawStamp, loadFonts } from './stamp.js';
 import * as photo from './photo.js';
@@ -21,13 +22,46 @@ let logos = [], signature = null; // Pictures for the stamp
 let unlocked = null; // The user whose PIN was entered since the app opened
 let motion = false, busy = false;
 
+// The chosen area's boundary, ready for drawing, or null.
+let ground = null, checked = [];
+async function loadGround() {
+  const a = store.area(), text = a?.boundary ? await store.boundaryText(a.id) : '', g = text && map.ground(text) || null;
+  if (store.area()?.id !== a?.id) return;
+  ground = g;
+  // Photos taken before the boundary was ready still get their check.
+  if (g) await store.checkPhotos(a.name, g.check, false);
+}
+/** The camera asks many times a second, but the answer changes only with the position. */
+function areaCheck(fix) {
+  if (!ground || !fix) return null;
+  if (checked[0] !== fix || checked[1] !== ground) checked = [fix, ground, ground.check(fix.lat, fix.lon, fix.accuracy ?? null)];
+  return checked[2];
+}
+async function keepBoundary(a, text) {
+  await store.setBoundary(a.id, text);
+  if (text) await store.checkPhotos(a.name, map.ground(text).check, true);
+  await loadGround();
+}
+const addBoundary = (a, then) => chooseFile(null, async f => {
+  try {
+    const r = core.importBoundary(await map.mapText(f), a.name);
+    if (r.problem) throw new Error(r.problem);
+    await keepBoundary(a, r.text);
+    then();
+    toast(r.summary);
+  } catch (e) { fail('The boundary could not be used')(e); }
+});
+const boundaryHelp = () => small('Add a KML, KMZ or GeoJSON file of the boundary, for example from your GIS staff. If the file has many protected areas, the one with the same name is used. The map then works without internet.');
+// Only the place is handed over, not the photo or its number. The app itself never goes online for it.
+const mapsButton = (lat, lon) => [h('a.button.second', { href: `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(7)}%2C${lon.toFixed(7)}`, target: '_blank', rel: 'noopener noreferrer', role: 'button' }, 'Open in Google Maps'), small('Needs internet. Google will receive this location.')];
+
 let loads = 0;
 async function loadStampImages() {
   const turn = ++loads, list = await Promise.all((await store.logos()).map(photo.decode));
   const s = state.userId && await store.getFile('signature' + state.userId), ink = s ? await photo.decode(s) : null;
   if (turn === loads) [logos, signature] = [list, ink]; // A slower, earlier load must not replace a later one.
 }
-const pickArea = (id, then) => { state.areaId = id; Promise.all([store.save(), loadStampImages()]).then(then, fail('Not saved')); };
+const pickArea = (id, then) => { state.areaId = id; ground = null; Promise.all([store.save(), loadStampImages(), loadGround()]).then(then, fail('Not saved')); };
 
 // What is known right now
 
@@ -46,7 +80,7 @@ function currentShot(withHeading = true) {
   return {
     takenAt: iso(now), time: localTime(now), millis: now.getMilliseconds(), fix, fixAgeS: ageOf(fix),
     heading: withHeading ? heading(cam.front, fix, settings().stamp.compass.trueNorth) : null,
-    area: area?.name || '', user: user?.name || '', userTitle: user?.title || '', site: state.site, category: state.category, note: state.note, number: store.numberOf(area),
+    area: area?.name || '', user: user?.name || '', userTitle: user?.title || '', site: state.site, category: state.category, note: state.note, number: store.numberOf(area), areaCheck: areaCheck(fix),
   };
 }
 /** Fixed example values, with the person's own names where they have typed them. */
@@ -153,12 +187,12 @@ function buildCamera() {
     settings: tool('Settings', icon('settings'), () => go('settings')),
     ratios: h('div.ratios', { hidden: true }),
     overlay: h('canvas', { 'aria-hidden': 'true' }), lines: h('div.lines'), level: h('div.level'), count: h('div.count', { role: 'timer' }), problem: h('div.problem'),
-    pencil: h('button.pencil', { onclick: () => go(store.area() && !store.user() ? 'users' : 'details') }), strip: h('div.strip', { 'aria-hidden': 'true', onclick: () => go('details') }),
+    pencil: h('button.pencil', { onclick: () => go(store.area() && !store.user() ? 'users' : 'details') }), small: h('button.smallmap', { hidden: true, onclick: () => go('map') }, h('canvas'), h('span')), strip: h('div.strip', { 'aria-hidden': 'true', onclick: () => go('details') }),
     last: h('button.last', { onclick: () => go('photos') }), shutter: h('button.shutter', { onclick: () => press(false) }),
   };
   cam.video = h('video', { playsinline: true, muted: true, autoplay: true });
   cam.video.muted = true;
-  c.frame = h('div.frame', null, cam.video, c.lines, c.level, c.overlay, c.strip);
+  c.frame = h('div.frame', null, cam.video, c.lines, c.level, c.overlay, c.strip, c.small);
   c.view = h('div.view', null, c.frame, c.count, c.problem);
   c.stops = h('div.stops', null, [1, 2, 4].map(z => h('button', { 'aria-label': 'Zoom ' + z, onclick: () => setZoom(z) }, z + '×')));
   c.top = h('div.top', null, h('div.gps', null, h('div', { role: 'status' }, c.status, c.where), c.allow), h('div.tools', null, c.flash, c.ratio, c.timer, c.grid, c.phone, c.settings));
@@ -184,7 +218,7 @@ function buildCamera() {
 const set = (e, text) => { if (e.textContent !== text) e.textContent = text; };
 const label = (button, value, name) => { set(button.querySelector('span'), value); button.setAttribute('aria-label', `${name}, ${value}`); };
 
-let drawn = '';
+let drawn = '', mapped = [];
 /** Brings the camera screen up to date. Runs a few times a second, and only touches what changed. */
 function tick() {
   if (!cam.box || document.hidden) return;
@@ -242,6 +276,19 @@ function tick() {
   c.ratios.style.top = across ? '' : topBar - 4 + 'px';
   const shot = currentShot();
   const turn = pose.turn;
+  c.small.hidden = !(ground && s.camera.map);
+  if (!c.small.hidden) {
+    const now = JSON.stringify([w, hh, turn, state.settings, state.areaId, fix && [fix.lat, fix.lon, fix.accuracy]]);
+    if (now !== mapped[0] || ground !== mapped[1]) {
+      mapped = [now, ground];
+      const where = shot.areaCheck?.where, corner = core.freeCornerFor(state.settings, turn), words = where ? core.areaLabel(where) : 'No GPS yet', picture = c.small.firstChild;
+      const lower = corner === 2 || corner === 3;
+      Object.assign(c.small.style, { left: corner === 0 || corner === 3 ? '10px' : '', right: corner === 0 || corner === 3 ? '' : '10px', top: from + (corner < 0 ? (hh - 108) / 2 : lower ? hh - 118 : 10) + 'px' });
+      c.small.setAttribute('aria-label', 'Map, ' + words);
+      c.small.lastChild.className = map.whereClass(where); set(c.small.lastChild, words);
+      map.draw(picture, ground, map.wholeArea(ground, fix, picture.clientWidth, picture.clientHeight, 12), fix, where, [], 0.75);
+    }
+  }
   // Seconds matter only when the stamp shows them; the compass moves in whole degrees.
   const key = JSON.stringify([w, hh, turn, state.settings, { ...shot, takenAt: 0, millis: 0, heading: shot.heading && [Math.round(shot.heading.degrees), shot.heading.isTrue], fix: fix && [fix.lat, fix.lon, fix.accuracy, fix.altitude], fixAgeS: age > 30 ? age : 0 }, logos.map(l => l.src), signature?.src]);
   if (key === drawn) return;
@@ -338,6 +385,7 @@ async function keep(canvas, shot) {
     number: shot.number, fileName: (s.naming === 'DATE_ONLY' || !shot.number ? `PAGeoLens_${stamp}_${pad(shot.millis, 3)}` : `${shot.number}_${stamp}`) + '.jpg', takenAt: shot.takenAt,
     latitude: f?.lat ?? null, longitude: f?.lon ?? null, accuracyM: f?.accuracy ?? null, altitudeM: f?.altitude ?? null, altitudeIsMsl: !!f?.msl,
     headingDeg: shot.heading?.degrees ?? null, headingIsTrue: !!shot.heading?.isTrue, fixAgeS: shot.fixAgeS, area: shot.area, user: shot.user, userTitle: shot.userTitle, site: shot.site, category: shot.category, note: shot.note,
+    areaWhere: shot.areaCheck?.where ?? null, areaMetres: shot.areaCheck?.metres ?? null,
   }, { stamped: made.stamped, clean: made.clean, thumb: made.thumb }, areaId);
   toast(!made.hasStamp ? 'Saved, but the stamp could not be added.' : !f ? 'Saved without a location' : filled(['Saved', shot.number]).join(' '));
   showLast();
@@ -575,19 +623,48 @@ const pages = {
       small(`For the sharpest photos, tap ${isApple ? 'iPhone' : 'Phone'} at the top of the camera screen. It opens the phone's own camera and adds the stamp afterwards. Those photos have no compass direction, because the phone moves before the photo comes back.`),
       choice('Quality', [[80, 'Small file'], [93, 'High'], [98, 'Best']], near, q => { set({ quality: q }); again(); }),
       toggle('Keep a copy without stamps', s.keepClean, x => set({ keepClean: x }), 'Uses more space. Needed to hide exact locations later.'), toggle('Mirror front camera photos', s.mirrorFront, x => set({ mirrorFront: x })),
-      toggle('Grid lines', s.grid, x => set({ grid: x })), toggle('Level line', s.level, x => set({ level: x })), choice('Timer', [[0, 'Off'], [3, '3 s'], [10, '10 s']], s.timerSeconds, x => { set({ timerSeconds: x }); again(); }),
+      toggle('Grid lines', s.grid, x => set({ grid: x })), toggle('Level line', s.level, x => set({ level: x })), toggle('Small map', s.map, x => set({ map: x }), 'Shows if you are inside the protected area. Needs a boundary file for the area. The map is not on the photo.'), choice('Timer', [[0, 'Off'], [3, '3 s'], [10, '10 s']], s.timerSeconds, x => { set({ timerSeconds: x }); again(); }),
     ]);
   },
   gps: () => page('GPS accuracy', back, [
     slider('Warn when accuracy is worse than', settings().warnAboveM, 3, 100, v => { settings().warnAboveM = v; store.saveSettings().catch(fail('Not saved')); }, ' m'),
     small('Phones usually reach 3 to 10 m under open sky, and 10 to 30 m under thick forest. You can always take the photo anyway.'), small('Locations older than 30 seconds also give a warning. After 5 minutes they are not used.'),
+    section('Area check'), small('With a boundary file, each photo also records if it was taken inside or outside the protected area. A false location inside the area still counts as inside.'),
   ]),
+  map() {
+    const a = store.area(), here = quality() === 'NONE' ? null : gps.fix;
+    if (!ground) return page('Map', back, [
+      h('p', null, a ? `${a.name} has no boundary yet.` : 'Choose a protected area first.'), a && boundaryHelp(),
+      a ? main('Add boundary file', () => addBoundary(a, again)) : main('Choose protected area', () => go('details')), here && mapsButton(here.lat, here.lon),
+    ]);
+    const now = () => { const me = quality() === 'NONE' ? null : gps.fix; return { me, where: areaCheck(me)?.where }; };
+    const [picture, paint] = map.bigMap(a.name, ground, now, store.photos.filter(p => p.area === a.name && p.latitude != null).map(p => ({ lat: p.latitude, lon: p.longitude })));
+    const card = h('div.mapcard');
+    let last;
+    const refresh = () => {
+      refreshGps();
+      const { me } = now(), key = JSON.stringify(me && [me.lat, me.lon, me.accuracy]);
+      if (key === last) return;
+      last = key;
+      const c = areaCheck(me);
+      card.replaceChildren(h('b', { class: c ? map.whereClass(c.where) : 'warn' }, c ? core.areaLabel(c.where) : 'No GPS position yet'), h('div', null, a.name),
+        ...[c && small(core.areaText(c.where, c.metres)), me?.accuracy != null && small(`GPS accuracy ±${Math.round(me.accuracy)} m`), c?.where === 'OUTSIDE' && main('Change protected area', () => go('details')), me && mapsButton(me.lat, me.lon)].flat().filter(Boolean));
+      paint();
+    };
+    const size = new ResizeObserver(paint), timer = setInterval(refresh, 500);
+    size.observe(picture);
+    leave.push(() => { size.disconnect(); clearInterval(timer); });
+    refresh();
+    const e = page('Map', back, null, { top: picture, foot: card });
+    e.classList.add('mappage');
+    return e;
+  },
   files: () => page('File name', back, [
     choice(null, [['NUMBER_AND_DATE', 'Number and date'], ['DATE_ONLY', 'Date only']], settings().naming, v => { settings().naming = v; store.saveSettings().catch(fail('Not saved')); again(); }),
     small(settings().naming === 'DATE_ONLY' ? 'Example: PAGeoLens_20261228_080509_123.jpg' : 'Example: PA-0042_20261228_080509.jpg'), small('This applies to new photos only.'),
   ]),
   setupFile: () => page('Setup file', back, [
-    small("Save this phone's stamp design, camera settings, and the chosen protected area with its logos to a file. Load it on other phones, iPhone or Android, so everyone's photos look the same. Make one file for each area."), small('Users, PINs, signatures and photos are not included.'),
+    small("Save this phone's stamp design, camera settings, and the chosen protected area with its logos and boundary to a file. Load it on other phones, iPhone or Android, so everyone's photos look the same. Make one file for each area."), small('Users, PINs, signatures and photos are not included.'),
     main('Save setup file', saveSetup), second('Load setup file', () => loadSetup(again)), small('Loading replaces the current settings on this phone.'),
   ]),
   about() {
@@ -606,7 +683,7 @@ const pages = {
   details: () => page('Photo details', back, [
     pick('Protected area', [[null, 'Not set'], ...state.areas.map(a => [a.id, a.name])], state.areaId, v => pickArea(v, again)), link('Add or edit protected areas', () => go('areas')),
     nav('User', store.user()?.name || 'Not set', () => go('users')), detailFields(state, edit, store.photos.map(p => p.site)), toggle('Keep the note', state.keepNote, v => edit({ keepNote: v }), 'Off clears it after each photo'),
-    h('div.row', null, h('span', null, 'Next photo number'), h('span.small', null, store.numberOf(store.area()) || 'None')), main('Done', back),
+    h('div.row', null, h('span', null, 'Next photo number'), h('span.small', null, store.numberOf(store.area()) || 'None')), store.area() && nav('Boundary map', ground ? 'Added' : 'Not added', () => go('map')), main('Done', back),
   ]),
   areas: () => page('Protected areas', back, [state.areas.map(a => nav(a.name, a.prefix, () => go('area', { id: a.id }))), !state.areas.length && small('Add the protected area you work in.'), second('Add protected area', () => go('area'))]),
   area({ id }) {
@@ -615,6 +692,10 @@ const pages = {
     const button = main('Save', () => { const key = store.saveArea(id, v.name, v.prefix); pickArea(a ? state.areaId : key, back); }, !!v.name.trim());
     return page(a ? 'Edit protected area' : 'Add protected area', back, [
       field('Protected area', v.name, n => { if (!a && v.prefix === core.prefixFor(v.name)) prefix.querySelector('input').value = v.prefix = core.prefixFor(n); v.name = n; button.disabled = !n.trim(); }), prefix, button,
+      !a ? small('After saving, open it again here to add its boundary.') : [
+        section('Boundary'), a.boundary ? h('div', null, 'Added') : boundaryHelp(), second(a.boundary ? 'Replace boundary file' : 'Add boundary file', () => addBoundary(a, again)),
+        a.boundary && link('Remove boundary', () => keepBoundary(a, '').then(again, fail('The boundary could not be removed')), 'start bad'),
+      ],
       a && a.id !== state.areaId && link('Remove from list', () => store.deleteArea(a.id).then(back, fail('Not removed')), 'start bad'),
     ]);
   },
@@ -668,13 +749,13 @@ const pages = {
 
   photos() {
     const { photos } = store, l = list;
-    const all = ['All', 'Today', ...core.photoCategories().filter(c => photos.some(p => p.category === c))];
+    const OUT = core.areaLabel('OUTSIDE'), all = ['All', 'Today', ...(photos.some(p => p.areaWhere === 'OUTSIDE') ? [OUT] : []), ...core.photoCategories().filter(c => photos.some(p => p.category === c))];
     if (!all.includes(l.filter)) l.filter = 'All';
     const results = h('div'), foot = h('div'), head = h('h1'), action = h('span');
     let shown = [];
     const draw = () => {
-      const ids = new Set(core.findPhotos(photos, l.query, all.indexOf(l.filter) > 1 ? l.filter : null, l.filter === 'Today' ? iso(new Date()).slice(0, 10) : null));
-      shown = photos.filter(p => ids.has(p.id));
+      const ids = new Set(core.findPhotos(photos, l.query, all.indexOf(l.filter) > 1 && l.filter !== OUT ? l.filter : null, l.filter === 'Today' ? iso(new Date()).slice(0, 10) : null));
+      shown = photos.filter(p => ids.has(p.id) && (l.filter !== OUT || p.areaWhere === 'OUTSIDE'));
       const days = Object.groupBy ? Object.groupBy(shown, p => p.takenAt.slice(0, 10)) : shown.reduce((o, p) => { (o[p.takenAt.slice(0, 10)] ||= []).push(p); return o; }, {});
       results.replaceChildren(...(shown.length ? Object.entries(days).flatMap(([d, ps]) => [section(dayTitle(d)), ...ps.map(row)]) : [small(photos.length ? 'No photos match.' : 'No photos yet. Photos you take with PA GeoLens appear here.')]));
       drawEnds();
@@ -697,7 +778,7 @@ const pages = {
         tick.className = 'tick' + (on ? ' on' : ''); tick.textContent = on ? '✓' : ''; e.setAttribute('aria-pressed', '' + on);
         drawEnds();
       } }, tick, thumb, h('span', null, filled([p.number, p.category]).join(', ') || p.area || 'Photo', h('br'), h('small', null, filled([p.site, p.takenAt.slice(11, 16)]).join(', '), h('br'),
-        p.latitude == null ? h('span.bad', null, 'No location') : `±${p.accuracyM == null ? '?' : Math.round(p.accuracyM)} m`, p.user && ', ' + p.user, !p.kept && h('span.warn', null, ', not saved out'))));
+        p.latitude == null ? h('span.bad', null, 'No location') : `±${p.accuracyM == null ? '?' : Math.round(p.accuracyM)} m`, p.user && ', ' + p.user, !p.kept && h('span.warn', null, ', not saved out'), p.areaWhere === 'OUTSIDE' && [h('br'), h('span.bad', null, OUT)])));
       seen.observe(e); e.load = async () => { const b = await store.getFile(p.id + ':thumb'); if (b && thumb.isConnected) thumb.replaceWith(h('img', { src: urls(b), alt: '' })); };
       return e;
     };
@@ -734,10 +815,18 @@ const pages = {
       if (p.altitudeM != null) facts.push(['Altitude', Math.round(p.altitudeM) + ' m' + (p.altitudeIsMsl ? '' : ' (GPS height)')]);
     }
     if (p.headingDeg != null) facts.push(['Facing', core.headingText(p.headingDeg) + (p.headingIsTrue ? '' : ' (magnetic)')]);
+    if (p.areaWhere) facts.push(['Area check', core.areaText(p.areaWhere, p.areaMetres)]);
+    const still = h('div'), home = state.areas.find(a => a.name === p.area && a.boundary);
+    if (home && p.latitude != null) store.boundaryText(home.id).then(t => {
+      const g = map.ground(t), c = h('canvas.photomap', { role: 'img', 'aria-label': "Map of the photo's location" }), me = { lat: p.latitude, lon: p.longitude, accuracy: p.accuracyM };
+      if (!g || !still.isConnected) return;
+      still.append(c);
+      map.draw(c, g, map.wholeArea(g, me, c.clientWidth, c.clientHeight, 24), me, p.areaWhere);
+    }).catch(e => console.error(e));
     facts.push(['Clean copy', p.hasClean ? 'Saved' : 'None']);
     return page(p.number || 'Photo', back, [
       picture, h('div.pair', null, second('Edit details', () => go('editPhoto', { id })), button), isApple && small('To put it in the iPhone Photos app, tap Share, then Save Image.'),
-      h('dl.facts', null, facts.filter(f => f[1]).map(([k, v]) => [h('dt', null, k), h('dd', null, v)])), p.hasClean && link('Share the clean copy', () => both[1] && share([both[1]])), h('br'), link('Delete from this app', () => remove([p], back), 'start bad'),
+      h('dl.facts', null, facts.filter(f => f[1]).map(([k, v]) => [h('dt', null, k), h('dd', null, v)])), still, p.latitude != null && mapsButton(p.latitude, p.longitude), p.hasClean && link('Share the clean copy', () => both[1] && share([both[1]])), h('br'), link('Delete from this app', () => remove([p], back), 'start bad'),
     ]);
   },
   editPhoto({ id }) {
@@ -780,7 +869,7 @@ const bytesToText = bytes => { let s = ''; for (let i = 0; i < bytes.length; i +
 async function saveSetup() {
   try {
     const pictures = await Promise.all((await store.logos()).map(async b => bytesToText(new Uint8Array(await b.arrayBuffer()))));
-    const text = core.writeSetup(state.settings, store.area()?.name || '', store.area()?.prefix || '', pictures);
+    const text = core.writeSetup(state.settings, store.area()?.name || '', store.area()?.prefix || '', pictures, store.area()?.boundary ? await store.boundaryText(state.areaId) : '');
     const type = 'application/json', file = new File([text], `pageolens-setup-${iso(new Date()).slice(0, 10)}.json`, { type });
     // Some phones refuse to share .json, but accept the same file as plain text.
     const plain = new File([text], file.name.replace('.json', '.txt'), { type: 'text/plain' });
@@ -800,6 +889,7 @@ function loadSetup(then) {
       await store.saveSettings();
       // A file made for one area brings that area's logos and leaves those of the others alone.
       if (pictures.length) { if (s.area) await store.setOwnLogos(true); await store.setLogos(pictures); }
+      if (s.area && s.boundary) await keepBoundary(store.area(), s.boundary); else await loadGround();
       await loadStampImages();
       setTheme();
       toast('Setup loaded');
@@ -946,6 +1036,7 @@ const worksOffline = async () => !!(await navigator.serviceWorker?.getRegistrati
     setTheme();
     matchMedia('(prefers-color-scheme: light)').addEventListener('change', setTheme);
     await loadStampImages();
+    await loadGround();
     if (!installed && !state.setupDone) installPage(); else begin();
   } catch (e) {
     console.error(e);

@@ -152,6 +152,22 @@ dialog .ends { display: flex; flex-wrap: wrap; justify-content: flex-end; margin
 .shutter { width: 76px; height: 76px; border-radius: 50%; border: 4px solid var(--on); padding: 5px; } .shutter::before { content: ""; display: block; height: 100%; border-radius: 50%; background: var(--on); }
 .shutter:active::before { transform: scale(.9); } .shutter:disabled { opacity: 1; } .shutter:disabled::before { background: var(--muted); animation: wait 1s infinite alternate; } @keyframes wait { to { opacity: .35 } }
 .flip { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; } .flip svg { width: 32px; }
+.smallmap { position: absolute; width: 104px; border: 1.5px solid #fff; border-radius: 10px; overflow: hidden; background: #101614e6; color: #fff; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; }
+.smallmap canvas { position: static !important; display: block; width: 100%; height: 84px !important; } .smallmap span { display: block; white-space: nowrap; }
+
+/* The boundary map */
+.map { position: relative; flex: 1; min-height: 0; color: #12382a; }
+.map canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.map > b { position: absolute; right: 14px; top: 12px; font-size: 13px; line-height: 14px; text-align: center; pointer-events: none; }
+.scale { position: absolute; left: 14px; bottom: 14px; font-size: 13px; font-weight: 600; pointer-events: none; } .scale i { display: block; height: 3px; background: #12382a; }
+.keys2 { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; } .keys2 button { min-height: 40px; padding: 0 14px; border-radius: 20px; background: #12382a; color: #fff; font-size: 13px; font-weight: 600; }
+.mappage > .body { display: none; } .mapcard { padding-top: 12px; max-height: 42vh; overflow: auto; } .mapcard b { font-size: 18px; } .mapcard .small { margin: 2px 0; }
+.photomap { display: block; width: 100%; height: 190px; border-radius: 10px; margin: 10px 0; }
+a.button { display: grid; place-items: center; text-decoration: none; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .mappage { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 320px; } .mappage > .bar { grid-column: 1 / 3; }
+  .mappage > .foot { min-height: 0; } .mapcard { max-height: none; height: 100%; }
+}
 @media (orientation: landscape) and (max-height: 560px) {
   .camera { display: grid; grid-template: "view gps keys" auto "view tools keys" minmax(0, 1fr) "view who keys" auto / minmax(0, 1fr) 300px 96px; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   .top, .bottom { display: contents; }
