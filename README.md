@@ -4,8 +4,8 @@ An offline geotag camera for protected areas. It stamps photos with the area nam
 
 ## Put it on an iPhone
 
-1. Open the app's web address in Safari, with internet.
-2. Tap Share, then **Add to Home Screen**.
+1. Open the app's web address in Safari, with internet, and tap **Install app**.
+2. Follow the steps shown: Share, then **Add to Home Screen**.
 3. Open PA GeoLens from the Home Screen once while still online. After that it opens without internet.
 4. Allow motion, camera and location. Keep Precise Location on.
 

@@ -1,4 +1,4 @@
-const VERSION = '2b7cc98aa9';
+const VERSION = '28cde46ec8';
 const FILES = [
   './',
   './LICENSES.txt',

@@ -469,10 +469,12 @@ const dayTitle = d => { const [y, m, n] = d.split('-').map(Number); return core.
 const list = { query: '', filter: 'All', selecting: false, chosen: new Set() };
 
 const pages = {
+  install: () => page('Install app', back, [installSteps(), small('Save your photos out first. Photos taken in the browser do not move to the installed app.', 'warn')]),
   settings() {
     const s = settings(), st = s.stamp, to = name => () => go(name);
     return page('Settings', back, [
       update && h('div.note', null, 'A new version is ready.', main('Update now', () => update.postMessage('update'))),
+      !installed && h('div.note', null, 'PA GeoLens is running in the browser.', main('Install app', () => install(() => go('install')))),
       section('Stamp'), nav('Text, strip and yellow line', '', to('strip')), nav('Logos', onOff(st.logo.show), to('logos')), nav('Date and time', onOff(st.date.show), to('date')),
       nav('Location', st.location.show ? DATUMS.find(d => d[0] === st.location.datum)[1] : 'Off', to('location')), nav('Compass', onOff(st.compass.show), to('compass')), nav('Signature', onOff(st.signature.show), to('signature')), nav('Photo details on the stamp', '', to('onStamp')),
       link('Reset stamp to default', () => ask('Reset the stamp?', 'Colors, sizes, positions and formats return to the default design. Your logos and signatures stay.', ['Cancel'], ['Reset', () => store.resetStamp().then(again, fail('Not saved'))])),
@@ -774,12 +776,42 @@ function loadSetup(then) {
 
 const only = section => { app.querySelectorAll('.page, .opening').forEach(e => e.remove()); app.append(section); };
 
+// Installing. Chrome lets a page open its own install window. iPhones do not, so there the steps are shown.
+
+let installer = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; });
+addEventListener('appinstalled', () => { installer = null; ask('Installed', 'Open PA GeoLens from your Home Screen or app list from now on.', ['OK']); });
+const agent = navigator.userAgent;
+/** Browsers inside other apps, such as Messenger, cannot install anything. */
+const insideApp = /FBAN|FBAV|FB_IAB|Messenger|Instagram|Line\/|GSA\/|TikTok|Viber|; wv\)/.test(agent) || isApple && !/Safari\//.test(agent);
+
+function installSteps() {
+  const steps = (...list) => h('ol.steps', null, list.map(s => h('li', null, s)));
+  if (insideApp) {
+    const address = location.origin + location.pathname;
+    return [h('p', null, `This page is open inside another app, which cannot install it. Open it in ${isApple ? 'Safari' : 'Chrome'} first.`),
+      steps('Tap Copy address below.', `Open ${isApple ? 'Safari' : 'Chrome'} and paste it in the address bar.`, 'Tap Install app there.'), h('div.note', { style: 'overflow-wrap:anywhere;user-select:all;-webkit-user-select:all' }, address),
+      main('Copy address', () => navigator.clipboard.writeText(address).then(() => toast('Address copied'), () => toast('Press and hold the address to copy it.')))];
+  }
+  if (isApple) return [
+    /CriOS|FxiOS|EdgiOS/.test(agent) ? steps(['Tap ', icon('share'), ' Share beside the address.'], ['Scroll down and tap ', icon('add'), ' Add to Home Screen. If it is missing, open this address in Safari.'], 'Tap Add.')
+      : steps(['Tap ', icon('share'), ' Share in Safari. On newer iPhones, tap ••• first.'], ['Scroll down and tap ', icon('add'), ' Add to Home Screen. If you do not see it, tap View More or More.'], 'If you see Open as Web App, keep it on. Then tap Add.'),
+    h('p', null, 'Open PA GeoLens from the new icon while you still have internet. After that it works offline.')];
+  return [steps('Open the browser menu, ⋮ or •••.', 'Tap Install app or Add to Home screen.', 'Open PA GeoLens from the new icon while you still have internet.'), small('To install it on an iPhone, open this address in Safari on the iPhone.')];
+}
+async function install(then) {
+  if (!installer) { then(); return; }
+  const e = installer;
+  installer = null; // Each offer works once.
+  e.prompt();
+  if ((await e.userChoice).outcome !== 'accepted') toast('Not installed');
+}
+
 function installPage() {
-  only(page('Add to your iPhone', null, [
-    h('p', null, 'PA GeoLens works best from the Home Screen. It then opens without internet, and the iPhone keeps your photos.'),
-    h('ol.steps', null, h('li', null, 'Tap ', icon('share'), ' Share in Safari. It may be behind the ••• button.'), h('li', null, 'Scroll down and tap ', icon('add'), ' Add to Home Screen.'), h('li', null, 'Tap Add, then open PA GeoLens from the Home Screen while you still have internet.')),
-    small('Photos taken here in Safari do not move to the Home Screen app, and Safari may delete them after a week.', 'warn'), second('Try it in Safari first', begin),
-  ]));
+  const guide = () => only(page('Install app', installPage, [installSteps(), h('br'), browserButton()]));
+  const browserButton = () => second('Use it in the browser', () => ask('Use it in the browser?', `Photos taken in the browser do not move to the installed app${isApple ? ', and Safari may delete them after a week' : ''}.`, ['Cancel'], ['Continue', begin]));
+  only(h('section.page', null, h('div.opening', { style: 'padding:24px;text-align:center' }, h('img', { src: 'img/logo.svg', alt: '' }), h('p', null, 'PA GeoLens'), small('Geotag camera for protected areas. Works offline once installed.'),
+    h('div', { style: 'width:min(290px,80vw);font-size:17px;font-weight:400' }, main('Install app', () => install(guide)), browserButton()))));
 }
 
 function setupPage() {
@@ -865,7 +897,7 @@ async function offline() {
     setTheme();
     matchMedia('(prefers-color-scheme: light)').addEventListener('change', setTheme);
     await loadStampImages();
-    if (isApple && !installed && !state.setupDone) installPage(); else begin();
+    if (!installed && !state.setupDone) installPage(); else begin();
   } catch (e) {
     console.error(e);
     app.replaceChildren(h('section.page', null, h('div.opening', null, h('p', null, 'PA GeoLens could not open'), small(`${e.message || e}. If you use Private Browsing, open it in a normal window.`))));
