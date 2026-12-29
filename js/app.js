@@ -196,8 +196,8 @@ function tick() {
     : q === 'OLD' ? ['warn', `Location is ${core.ageText(age)} old`] : q === 'WEAK' ? ['warn', fix.accuracy >= 1000 ? 'Precise Location is off' : `Weak GPS, ${near}`] : ['good', `GPS ready, ${near}`];
   c.status.className = cls;
   set(c.status, status);
-  const l = s.stamp.location;
-  set(c.where, fix ? core.coordinates(fix.lat, fix.lon, l.datum, l.format, l.zone).value : gps.error ? 'Photos will have no coordinates' : 'Stay under open sky');
+  c.where.hidden = !!fix; // The stamp already shows the coordinates.
+  if (!fix) set(c.where, gps.error ? 'Photos will have no coordinates' : 'Stay under open sky');
   c.allow.hidden = !(gps.error && !fix);
   c.flash.disabled = !cam.torch;
   label(c.flash, !cam.torch ? 'None' : s.camera.flash === 'ON' ? 'On' : 'Off', 'Flash');
@@ -223,17 +223,23 @@ function tick() {
   c.problem.replaceChildren(...(cam.problem ? [cam.problem, second('Try again', startCamera)] : []));
   c.problem.hidden = !cam.problem;
 
-  // Upright, the picture is as wide as the screen. It sits between the bars when it fits, and runs under them when it does not.
+  // Upright, the picture is as wide as the screen. It sits between the bars when it fits. A taller one starts just below the GPS line,
+  // or at the very top when the screen is too short, so its edge never cuts through the icons.
   const [vw, vh] = [c.view.clientWidth, c.view.clientHeight];
   if (!vw || !vh) return;
   const shape = frameShape(), across = getComputedStyle(c.top).display === 'contents';
   const topBar = across ? 0 : c.top.offsetHeight, bottomBar = across ? 0 : c.bottom.offsetHeight;
   const tall = Math.min(vw / shape, vh), w = Math.round(tall * shape), whole = Math.round(tall), room = vh - topBar - bottomBar;
-  const y = Math.round(tall <= room ? topBar + (room - tall) / 2 : Math.max(0, Math.min(topBar, vh - tall)));
+  const line = across ? 0 : c.top.firstChild.offsetTop + c.top.firstChild.offsetHeight;
+  const y = Math.round(tall <= room ? topBar + (room - tall) / 2 : vh - tall >= line ? line : 0);
   // The stamp is shown clear of the buttons. In the photo itself it goes to the real edges.
   const from = Math.max(y, topBar) - y, hh = Math.min(y + whole, vh - bottomBar) - y - from, dpr = Math.min(devicePixelRatio, 3);
   Object.assign(c.frame.style, { width: w + 'px', height: whole + 'px', top: y + 'px', left: (vw - w) / 2 + 'px' });
   Object.assign(c.overlay.style, { top: from + 'px', height: hh + 'px' });
+  // Behind the buttons the picture fades out instead of ending in a line through them.
+  const under = y + whole - (vh - bottomBar);
+  c.frame.style.setProperty('--under', under > 1 && y + whole < vh - 1 ? under + 'px' : '0px');
+  c.top.className = 'top' + (across ? '' : y === 0 ? ' shaded' : y < topBar ? ' bare' : '');
   c.ratios.style.top = across ? '' : topBar - 4 + 'px';
   const shot = currentShot();
   const turn = pose.turn;
@@ -920,11 +926,11 @@ async function offline() {
 }
 async function register(had) {
   const reg = await navigator.serviceWorker.register('sw.js');
-  const ready = () => { if (reg.waiting && navigator.serviceWorker.controller) { update = reg.waiting; if (cam.box) toast('A new version is ready in Settings.'); } };
+  const ready = () => { if (reg.waiting && navigator.serviceWorker.controller) { update = reg.waiting; if (cam.box) toast('A new version is ready in Settings.', true); } };
   const follow = worker => worker?.addEventListener('statechange', () => {
     ready();
     // In a browser tab it would mislead: the installed iPhone app keeps its own copy.
-    if (worker.state === 'activated' && !had && (installed || state.setupDone)) toast('Ready to work offline');
+    if (worker.state === 'activated' && !had && (installed || state.setupDone)) toast('Ready to work offline', true);
     if (worker.state === 'redundant' && !reg.active) setTimeout(() => register(had).catch(e => console.error(e)), 10000);
   });
   ready();

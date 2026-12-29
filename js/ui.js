@@ -93,10 +93,14 @@ export function ask(title, body, ...buttons) {
   return d;
 }
 
-let toastTimer;
-export function toast(text) {
-  document.querySelector('.toast')?.remove();
+let toastTimer, waiting = '';
+/** News that nobody asked for waits until the message on the screen is gone. */
+export function toast(text, canWait) {
+  const shown = document.querySelector('.toast');
+  if (canWait && shown) { waiting = text; return; }
+  shown?.remove();
   clearTimeout(toastTimer);
+  if (!text) [text, waiting] = [waiting, ''];
   if (!text) return;
   document.body.append(h('div.toast', { role: 'status' }, text));
   toastTimer = setTimeout(() => toast(''), 4000);

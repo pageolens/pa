@@ -1,8 +1,8 @@
-const VERSION = '8acb6ac801';
+const VERSION = '7465c4de0e';
 const FILES = [
   ['./', 'sha256-SDx6GibB84rDllsCwhI/uFCa2LlX0txQdGHpKsnK2EY='],
   ['./LICENSES.txt', 'sha256-C7T8J6853e1hHPUEnNcWQ3BSY1RcjAy3gxl7NfkOEXU='],
-  ['./app.css', 'sha256-+3lAWAlEsZKsAprPocJCEg5no4+6g4hjDMZa2IEUOfo='],
+  ['./app.css', 'sha256-vEIDhF5QOmwsW8RU1yw//8i8dnOtAUduI8n1Xx5WJMg='],
   ['./fonts/noto-serif-latin-wght-normal.woff2', 'sha256-tdoVQUs3w1ffbooyzgW3jX2ocR19ceZsUmRrIN3UVzI='],
   ['./fonts/roboto-condensed-latin-ext-wght-normal.woff2', 'sha256-53umr6nVH6n1gxCqYetjEplD9wpIBPNCA9fpYsezqXg='],
   ['./fonts/roboto-condensed-latin-wght-normal.woff2', 'sha256-/DoO0T4WvhrnORl3KGc0SRirVyE1QdZSjDTr1ZjXmy4='],
@@ -15,14 +15,14 @@ const FILES = [
   ['./icons/icon-512.png', 'sha256-DL8SVOuAvWN4f6c1zIJLWjP5DphlF9CcuW1XnQHudMU='],
   ['./img/logo.svg', 'sha256-VBvRZ019bCKsU2d47wkA2Kwy9q5b6gzVAR8FsAfIEh8='],
   ['./img/scene.jpg', 'sha256-8Wk3OVgKVbkI2c6nYg2eiPPR9MP8FublwY8IJanRFQE='],
-  ['./js/app.js', 'sha256-XFKwEIoHym9sfEjkP7vYpDzzoXyeoojeqTQHhaUc/Ug='],
+  ['./js/app.js', 'sha256-ekOeDD8AS4X5jXcr52IGkV3+uaBsRRlel8ifju9utZI='],
   ['./js/core.js', 'sha256-hnP3b93ws7GhmW3A8j8YsKgGUNSDWs25UFYWOq1BTHM='],
   ['./js/north.js', 'sha256-aD4y78ta1pbNnchS8gm7TqgJq+Bt7LyF09CEyc+nen0='],
   ['./js/photo.js', 'sha256-RJDnvHZESYKlgRTLTyfgCy73sD+ZDPC312gNon430ME='],
   ['./js/sensors.js', 'sha256-4bKx6UJoDtuULJx8TpnvAvOeGn7o2u8wXZlmNoBt9BM='],
   ['./js/stamp.js', 'sha256-3jcc2AcPRUqg3PRXCiKoZDjmyO2b14ulQhiIfivu3U8='],
   ['./js/store.js', 'sha256-mGcYM0q7s+SVStHXWA+bi45RLk3Y2Q1ZoBGkEMOhGq0='],
-  ['./js/ui.js', 'sha256-BfUUel26cKugVVXkTZxurEuRJhAG/VR//ea+fcjchws='],
+  ['./js/ui.js', 'sha256-l3aINicaLgjYkHs0RBEK7A6X7ugvyq+mweCq9Gwebmk='],
   ['./manifest.webmanifest', 'sha256-/1FrRDtsrtuofS+N6WIDIfWT7aOyTH4qiC6LeVG24Z4='],
 ];
 // ---

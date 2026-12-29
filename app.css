@@ -109,9 +109,13 @@ dialog .ends { display: flex; flex-wrap: wrap; justify-content: flex-end; margin
 .camera { --bg: #101614; --on: #f1f4f2; --muted: #d3dbd7; --main: #ffc83d; --raised: #1b2421; --line: #66736e; --good: #63d297; --warn: #ffc83d; --bad: #ff8a7a; color: var(--on); background: #000; }
 .view { position: absolute; inset: 0; overflow: hidden; display: grid; place-items: center; touch-action: none; }
 .top, .bottom { position: absolute; left: 0; right: 0; }
-.top { top: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 8px env(safe-area-inset-left); background: linear-gradient(#000a 85%, #0000); }
+.top { top: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 8px env(safe-area-inset-left); }
+.shaded { background: linear-gradient(#000a 85%, #0000); }
+.bare .tools button, .bare .tools small, .bare .tools span { color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000; }
+.bare .tools svg { filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000a); }
+.frame::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--under, 0); background: linear-gradient(#0000, #000); pointer-events: none; }
 .bottom { bottom: 0; padding: 6px env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: linear-gradient(#0000, #000a 12%); }
-.gps { display: flex; align-items: center; padding: 6px 20px 2px; min-height: 44px; }
+.gps { display: flex; align-items: center; padding: 6px 20px 2px; min-height: 28px; }
 .gps > div { flex: 1; min-width: 0; }
 .gps b { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; }
 .gps b::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
