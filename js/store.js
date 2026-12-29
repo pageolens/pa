@@ -48,15 +48,34 @@ export async function putFile(key, blob) {
   return done(t);
 }
 
+// Logos. Every area uses the shared set until it gets its own.
+const logoKey = (a, i) => (a?.ownLogos ? 'area' + a.id : '') + 'logo' + i;
+/** The logos for the chosen area. */
 export async function logos() {
-  const list = await Promise.all([0, 1, 2].map(i => getFile('logo' + i)));
+  const a = area(), list = await Promise.all([0, 1, 2].map(i => getFile(logoKey(a, i))));
   return list.filter(Boolean);
 }
 export async function setLogos(list) {
-  const packed = await Promise.all(list.slice(0, 3).map(pack));
+  const a = area(), packed = await Promise.all(list.slice(0, 3).map(pack));
   const t = db.transaction('files', 'readwrite');
-  for (let i = 0; i < 3; i++) packed[i] ? t.objectStore('files').put(packed[i], 'logo' + i) : t.objectStore('files').delete('logo' + i);
+  for (let i = 0; i < 3; i++) packed[i] ? t.objectStore('files').put(packed[i], logoKey(a, i)) : t.objectStore('files').delete(logoKey(a, i));
   return done(t);
+}
+/** Starts the area's own set as a copy of the shared one, or removes it so that the shared one counts again. */
+export async function setOwnLogos(own) {
+  const a = area(), list = await logos();
+  if (!a || !!a.ownLogos === own) return;
+  if (!own) await setLogos([]);
+  a.ownLogos = own;
+  if (own) await setLogos(list);
+  return save();
+}
+export async function deleteArea(id) {
+  const t = db.transaction('files', 'readwrite');
+  for (let i = 0; i < 3; i++) t.objectStore('files').delete(logoKey({ id, ownLogos: true }, i));
+  await done(t);
+  state.areas = state.areas.filter(a => a.id !== id);
+  return save();
 }
 
 // People and places

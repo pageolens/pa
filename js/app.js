@@ -21,11 +21,13 @@ let logos = [], signature = null; // Pictures for the stamp
 let unlocked = null; // The user whose PIN was entered since the app opened
 let motion = false, busy = false;
 
+let loads = 0;
 async function loadStampImages() {
-  logos = await Promise.all((await store.logos()).map(photo.decode));
-  const s = state.userId && await store.getFile('signature' + state.userId);
-  signature = s ? await photo.decode(s) : null;
+  const turn = ++loads, list = await Promise.all((await store.logos()).map(photo.decode));
+  const s = state.userId && await store.getFile('signature' + state.userId), ink = s ? await photo.decode(s) : null;
+  if (turn === loads) [logos, signature] = [list, ink]; // A slower, earlier load must not replace a later one.
 }
+const pickArea = (id, then) => { state.areaId = id; Promise.all([store.save(), loadStampImages()]).then(then, fail('Not saved')); };
 
 // What is known right now
 
@@ -236,7 +238,7 @@ function tick() {
   const shot = currentShot();
   const turn = pose.turn;
   // Seconds matter only when the stamp shows them; the compass moves in whole degrees.
-  const key = JSON.stringify([w, hh, turn, state.settings, { ...shot, takenAt: 0, millis: 0, heading: shot.heading && [Math.round(shot.heading.degrees), shot.heading.isTrue], fix: fix && [fix.lat, fix.lon, fix.accuracy, fix.altitude], fixAgeS: age > 30 ? age : 0 }, logos.length, !!signature]);
+  const key = JSON.stringify([w, hh, turn, state.settings, { ...shot, takenAt: 0, millis: 0, heading: shot.heading && [Math.round(shot.heading.degrees), shot.heading.isTrue], fix: fix && [fix.lat, fix.lon, fix.accuracy, fix.altitude], fixAgeS: age > 30 ? age : 0 }, logos.map(l => l.src), signature?.src]);
   if (key === drawn) return;
   drawn = key;
   const o = c.overlay;
@@ -410,6 +412,17 @@ const boxEditor = (b, edit) => [
 const live = (name, s, key, min, max, edit, unit) => slider(name, s[key], min, max, v => edit({ [key]: v }, false), unit);
 const inStrip = () => small('In the strip, the look comes from Text, strip and yellow line.');
 
+function areaLogos() {
+  const a = store.area();
+  if (!a) return null;
+  const own = !!a.ownLogos, change = on => store.setOwnLogos(on).then(loadStampImages).then(again, fail('The logos could not be changed'));
+  return h('div', null, pick('Protected area', state.areas.map(x => [x.id, x.name]), a.id, v => pickArea(v, again)),
+    toggle('Own logos for this area', own, on => {
+      if (on || !logos.length) return change(on);
+      again();
+      ask('Use the shared logos?', `The logos of ${a.name} will be removed from the app. Photos already taken stay the same.`, ['Cancel'], ['Use shared', () => change(false)]);
+    }, own ? 'Only photos for this area use the logos below.' : 'The logos below are shared by all areas without their own.'));
+}
 function logoList() {
   const set = change => async file => {
     try {
@@ -508,7 +521,7 @@ const pages = {
             toggle('Show dividers', s.dividers, v => edit({ dividers: v }, false)), colorOf('Divider color', s, 'dividerColor', edit)],
   ]),
   logos: () => stampPage('Logos', 'logo', (s, edit) => [
-    toggle('Show logos', s.show, v => edit({ show: v }, false)), logoList(), live('Size', s, 'size', 50, 300, edit), live('Transparency', s, 'transparency', 0, 100, edit),
+    toggle('Show logos', s.show, v => edit({ show: v }, false)), areaLogos(), logoList(), live('Size', s, 'size', 50, 300, edit), live('Transparency', s, 'transparency', 0, 100, edit),
     choice('Shape', ['ORIGINAL', 'ROUNDED', 'CIRCLE'].map(v => [v, title(v)]), s.shape, v => edit({ shape: v })), place(s.place, true, v => edit({ place: v })),
   ]),
   date: () => stampPage('Date and time', 'date', (s, edit) => {
@@ -569,7 +582,7 @@ const pages = {
     small(settings().naming === 'DATE_ONLY' ? 'Example: PAGeoLens_20261228_080509_123.jpg' : 'Example: PA-0042_20261228_080509.jpg'), small('This applies to new photos only.'),
   ]),
   setupFile: () => page('Setup file', back, [
-    small("Save this phone's stamp design, camera settings, logos and protected area to a file. Load it on other phones, iPhone or Android, so everyone's photos look the same."), small('Users, PINs, signatures and photos are not included.'),
+    small("Save this phone's stamp design, camera settings, and the chosen protected area with its logos to a file. Load it on other phones, iPhone or Android, so everyone's photos look the same. Make one file for each area."), small('Users, PINs, signatures and photos are not included.'),
     main('Save setup file', saveSetup), second('Load setup file', () => loadSetup(again)), small('Loading replaces the current settings on this phone.'),
   ]),
   about() {
@@ -586,7 +599,7 @@ const pages = {
     ]);
   },
   details: () => page('Photo details', back, [
-    pick('Protected area', [[null, 'Not set'], ...state.areas.map(a => [a.id, a.name])], state.areaId, v => { edit({ areaId: v }); again(); }), link('Add or edit protected areas', () => go('areas')),
+    pick('Protected area', [[null, 'Not set'], ...state.areas.map(a => [a.id, a.name])], state.areaId, v => pickArea(v, again)), link('Add or edit protected areas', () => go('areas')),
     nav('User', store.user()?.name || 'Not set', () => go('users')), detailFields(state, edit, store.photos.map(p => p.site)), toggle('Keep the note', state.keepNote, v => edit({ keepNote: v }), 'Off clears it after each photo'),
     h('div.row', null, h('span', null, 'Next photo number'), h('span.small', null, store.numberOf(store.area()) || 'None')), main('Done', back),
   ]),
@@ -594,10 +607,10 @@ const pages = {
   area({ id }) {
     const a = state.areas.find(x => x.id === id), v = { name: a?.name || '', prefix: a?.prefix || '' };
     const prefix = field('Photo number prefix', v.prefix, (p, e) => { e.value = v.prefix = core.tidyPrefix(p); }, { max: 10, autocapitalize: 'characters' });
-    const button = main('Save', () => { const key = store.saveArea(id, v.name, v.prefix); if (!a) state.areaId = key; saved(); back(); }, !!v.name.trim());
+    const button = main('Save', () => { const key = store.saveArea(id, v.name, v.prefix); pickArea(a ? state.areaId : key, back); }, !!v.name.trim());
     return page(a ? 'Edit protected area' : 'Add protected area', back, [
       field('Protected area', v.name, n => { if (!a && v.prefix === core.prefixFor(v.name)) prefix.querySelector('input').value = v.prefix = core.prefixFor(n); v.name = n; button.disabled = !n.trim(); }), prefix, button,
-      a && a.id !== state.areaId && link('Remove from list', () => { state.areas = state.areas.filter(x => x !== a); saved(); back(); }, 'start bad'),
+      a && a.id !== state.areaId && link('Remove from list', () => store.deleteArea(a.id).then(back, fail('Not removed')), 'start bad'),
     ]);
   },
   users() {
@@ -780,7 +793,8 @@ function loadSetup(then) {
       Object.assign(settings(), JSON.parse(s.settings));
       if (s.area) state.areaId = state.areas.find(a => a.name.toLowerCase() === s.area.toLowerCase())?.id ?? store.saveArea(null, s.area, s.prefix);
       await store.saveSettings();
-      if (pictures.length) await store.setLogos(pictures);
+      // A file made for one area brings that area's logos and leaves those of the others alone.
+      if (pictures.length) { if (s.area) await store.setOwnLogos(true); await store.setLogos(pictures); }
       await loadStampImages();
       setTheme();
       toast('Setup loaded');
@@ -844,6 +858,7 @@ function setupPage() {
       state.userId = store.saveUser(null, { name: v.name, title: v.title, pin: null });
       state.setupDone = true;
       await store.save();
+      await loadStampImages();
       navigator.storage?.persist?.();
       start();
     } catch (e) { fail('Not saved')(e); }
