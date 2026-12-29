@@ -22,6 +22,7 @@ const icons = {
   grid: '<path d="M4 4h16v16H4zM9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/>',
   settings: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
   phone: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  details: '<path d="M20 12v9H3V4h9M8 16l1-4 9-9 3 3-9 9z"/>',
   flip: '<path d="M4 11a8 8 0 0 1 14-4l2 2M20 13a8 8 0 0 1-14 4l-2-2M20 4v5h-5M4 20v-5h5"/>',
   share: '<path d="M12 15V3M8 6.5 12 3l4 3.5M7 10H5v11h14V10h-2"/>',
   add: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>',
@@ -44,8 +45,9 @@ export const toggle = (title, on, onchange, detail) => h('label.row', null, h('s
 
 export function slider(title, value, min, max, onchange, unit = '%') {
   const shown = h('small', null, value + unit);
+  const at = v => `--at:${(v - min) / (max - min) * 100}%`;
   return h('label.slide', null, h('span', null, title, shown),
-    h('input', { type: 'range', min: '' + min, max: '' + max, value: '' + value, oninput: e => { shown.textContent = e.target.value + unit; onchange(+e.target.value); } }));
+    h('input', { type: 'range', min: '' + min, max: '' + max, value: '' + value, style: at(value), oninput: e => { shown.textContent = e.target.value + unit; e.target.style = at(e.target.value); onchange(+e.target.value); } }));
 }
 
 /** [options] is a list of [value, label] pairs. */

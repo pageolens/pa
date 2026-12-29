@@ -10,6 +10,7 @@ const app = document.getElementById('app');
 const settings = () => store.settings;
 const onOff = b => b ? 'On' : 'Off';
 const title = s => s[0] + s.slice(1).toLowerCase().replaceAll('_', ' ');
+const initials = name => { const w = name.split(' ').filter(Boolean); return [w[0], w.length > 1 && w.at(-1)].filter(Boolean).map(x => x[0].toUpperCase()).join(''); };
 const filled = list => list.filter(s => s && s.trim());
 const fail = what => e => { console.error(e); toast(`${what}: ${e.message || 'unknown error'}`); };
 const pad = (n, l = 2) => String(n).padStart(l, '0');
@@ -150,16 +151,17 @@ function buildCamera() {
     settings: tool('Settings', icon('settings'), () => go('settings')),
     ratios: h('div.ratios', { hidden: true }),
     overlay: h('canvas', { 'aria-hidden': 'true' }), lines: h('div.lines'), level: h('div.level'), count: h('div.count', { role: 'timer' }), problem: h('div.problem'),
-    area: h('div'), details: h('div.small'), user: h('button', { onclick: () => go('users') }),
+    pencil: h('button.pencil', { onclick: () => go(store.area() && !store.user() ? 'users' : 'details') }), strip: h('div.strip', { 'aria-hidden': 'true', onclick: () => go('details') }),
     last: h('button.last', { onclick: () => go('photos') }), shutter: h('button.shutter', { onclick: () => press(false) }),
   };
   cam.video = h('video', { playsinline: true, muted: true, autoplay: true });
   cam.video.muted = true;
-  c.frame = h('div.frame', null, cam.video, c.lines, c.level, c.overlay);
+  c.frame = h('div.frame', null, cam.video, c.lines, c.level, c.overlay, c.strip);
   c.view = h('div.view', null, c.frame, c.count, c.problem);
   c.stops = h('div.stops', null, [1, 2, 4].map(z => h('button', { 'aria-label': 'Zoom ' + z, onclick: () => setZoom(z) }, z + '×')));
   c.top = h('div.top', null, h('div.gps', null, h('div', { role: 'status' }, c.status, c.where), c.allow), h('div.tools', null, c.flash, c.ratio, c.timer, c.grid, c.phone, c.settings));
-  c.bottom = h('div.bottom', null, c.stops, h('div.who', null, h('button', { onclick: () => go('details') }, c.area, c.details), c.user),
+  // The stamp already shows the area and the name. Tapping it, or the pencil, opens the page where both are changed.
+  c.bottom = h('div.bottom', null, h('div.who', null, c.stops, c.pencil),
     h('div.keys', null, c.last, c.shutter, h('button.flip', { 'aria-label': 'Switch camera', onclick: () => { cam.front = !cam.front; startCamera(); } }, icon('flip'))));
   cam.box = h('section.camera', null, c.view, c.top, c.ratios, c.bottom);
   app.replaceChildren(cam.box);
@@ -202,10 +204,12 @@ function tick() {
   if (c.ratios.hidden || !c.ratios.firstChild) cam.pickRatio();
   label(c.timer, s.camera.timerSeconds ? s.camera.timerSeconds + ' s' : 'Off', 'Timer');
   label(c.grid, onOff(s.camera.grid), 'Grid');
-  set(c.area, store.area()?.name || 'Choose a protected area');
-  c.area.className = store.area() ? '' : 'warn';
-  set(c.details, filled([state.site, state.category, state.note]).join(', ') || 'Tap to add photo details');
-  set(c.user, store.user()?.name || 'Choose user');
+  const missing = !store.area() ? 'Set area' : !store.user() ? 'Set user' : '';
+  if (c.pencil.title !== (missing || 'Photo details and user')) {
+    c.pencil.title = missing || 'Photo details and user';
+    c.pencil.setAttribute('aria-label', c.pencil.title);
+    c.pencil.replaceChildren(missing || icon('details'));
+  }
   c.shutter.disabled = busy;
   c.shutter.setAttribute('aria-label', cam.countdown ? 'Stop timer' : 'Take photo');
   set(c.count, cam.countdown ? '' + cam.countdown : '');
@@ -241,7 +245,12 @@ function tick() {
   x.translate(o.width / 2, o.height / 2); x.rotate(turn * Math.PI / 180);
   const [sw, sh] = side ? [o.height, o.width] : [o.width, o.height];
   x.translate(-sw / 2, -sh / 2);
-  drawStamp(x, sw, sh, state.settings, shot, logos, signature);
+  // The strip turns with the phone, so held sideways it runs along the left or right edge.
+  const strip = drawStamp(x, sw, sh, state.settings, shot, logos, signature)?.map(v => v / dpr);
+  c.strip.hidden = !strip;
+  if (!strip) return;
+  const long = strip[1] - strip[0], [left, top, wide, high] = { 0: [0, strip[0], w, long], 90: [w - strip[1], 0, long, hh], 180: [0, hh - strip[1], w, long], 270: [strip[0], 0, long, hh] }[(turn % 360 + 360) % 360];
+  Object.assign(c.strip.style, { left: left + 'px', top: from + top + 'px', width: wide + 'px', height: high + 'px' });
 }
 
 async function showLast() {
@@ -601,8 +610,8 @@ const pages = {
     const choose = (u, change) => { if (!u.pin || unlocked === u.id) open(u, change); else go('pin', { id: u.id, change }); };
     return page('Who is using this phone?', back, [
       state.users.map(u => {
-        const words = u.name.split(' ').filter(Boolean), on = u.id === state.userId;
-        return h('div.person', null, h('button', { onclick: () => choose(u, false), 'aria-pressed': '' + on }, h('span.dot', { class: on ? 'on' : '' }, words.slice(0, 1).concat(words.slice(1).slice(-1)).map(w => w[0].toUpperCase()).join('')),
+        const on = u.id === state.userId;
+        return h('div.person', null, h('button', { onclick: () => choose(u, false), 'aria-pressed': '' + on }, h('span.dot', { class: on ? 'on' : '' }, initials(u.name)),
           h('span', null, u.name, h('br'), h('small', null, filled([on && 'Current user', u.title, u.pin && 'PIN'].map(x => x || '')).join(', ')))), link('Edit', () => choose(u, true), '', 'Edit ' + u.name));
       }),
       !state.users.length && small('Add yourself so your name appears on your photos.'), second('Add user', () => go('user')),

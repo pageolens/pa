@@ -16,7 +16,9 @@ const measure = (text, face, bold, italic, px) => { ruler.font = fontOf(face, bo
 
 export function drawStamp(ctx, w, h, settingsJson, data, logos, signature) {
   const full = { ...data, logoAspects: logos.map(l => l.width / l.height), signatureAspect: signature ? signature.width / signature.height : null };
+  let strip = null; // Where the strip runs, from top to bottom
   for (const op of core.stampOps(w, h, settingsJson, full, measure)) {
+    if (op.type === 'box' && Math.abs(op.w - w) < 0.5) strip = [Math.min(op.y, strip?.[0] ?? op.y), Math.max(op.y + op.h, strip?.[1] ?? 0)];
     ctx.save();
     if (op.type === 'box') {
       ctx.fillStyle = css(op.color, op.alpha);
@@ -43,6 +45,7 @@ export function drawStamp(ctx, w, h, settingsJson, data, logos, signature) {
     } else compass(ctx, op);
     ctx.restore();
   }
+  return strip;
 }
 
 function rounded(ctx, x, y, w, h, r) {
