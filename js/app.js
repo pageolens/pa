@@ -52,6 +52,15 @@ const addBoundary = (a, then) => chooseFile(null, async f => {
   } catch (e) { fail('The boundary could not be used')(e); }
 });
 const boundaryHelp = () => small('Add a KML, KMZ or GeoJSON file of the boundary, for example from your GIS staff. If the file has many protected areas, the one with the same name is used. The map then works without internet.');
+function mapOptions(a) {
+  const d = ask('Map options', [
+    toggle('Show on camera', settings().camera.map, on => { settings().camera.map = on; store.saveSettings().catch(fail('Not saved')); }, 'The small map in the corner'),
+    second('Change boundary file', () => { d.remove(); addBoundary(a, again); }),
+    link('Remove boundary', () => { d.remove(); removeBoundary(a); }, 'start bad'),
+  ], ['Done']);
+}
+const removeBoundary = a => ask('Remove the boundary?', `The map of ${a.name} will be removed from the app. Photos stay, with the area check they already have. You can add a file again later.`, ['Cancel'],
+  ['Remove', () => keepBoundary(a, '').then(again, fail('The boundary could not be removed')), 'bad']);
 // Only the place is handed over, not the photo or its number. The app itself never goes online for it.
 const mapsButton = (lat, lon) => [h('a.button.second', { href: `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(7)}%2C${lon.toFixed(7)}`, target: '_blank', rel: 'noopener noreferrer', role: 'button' }, 'Open in Google Maps'), small('Needs internet. Google will receive this location.')];
 
@@ -187,7 +196,8 @@ function buildCamera() {
     settings: tool('Settings', icon('settings'), () => go('settings')),
     ratios: h('div.ratios', { hidden: true }),
     overlay: h('canvas', { 'aria-hidden': 'true' }), lines: h('div.lines'), level: h('div.level'), count: h('div.count', { role: 'timer' }), problem: h('div.problem'),
-    pencil: h('button.pencil', { onclick: () => go(store.area() && !store.user() ? 'users' : 'details') }), small: h('button.smallmap', { hidden: true, onclick: () => go('map') }, h('canvas'), h('span')), strip: h('div.strip', { 'aria-hidden': 'true', onclick: () => go('details') }),
+    pencil: h('button.pencil', { onclick: () => go(store.area() && !store.user() ? 'users' : 'details') }), small: h('div.smallmap', { hidden: true }, h('button', { onclick: () => go('map') }, h('canvas'), h('span')),
+      h('button.hide', { 'aria-label': 'Hide the map', onclick: () => { editCamera({ map: false }); toast('Map hidden. Show it again in Settings > Photo.'); } }, '×')), strip: h('div.strip', { 'aria-hidden': 'true', onclick: () => go('details') }),
     last: h('button.last', { onclick: () => go('photos') }), shutter: h('button.shutter', { onclick: () => press(false) }),
   };
   cam.video = h('video', { playsinline: true, muted: true, autoplay: true });
@@ -281,11 +291,11 @@ function tick() {
     const now = JSON.stringify([w, hh, turn, state.settings, state.areaId, fix && [fix.lat, fix.lon, fix.accuracy]]);
     if (now !== mapped[0] || ground !== mapped[1]) {
       mapped = [now, ground];
-      const where = shot.areaCheck?.where, corner = core.freeCornerFor(state.settings, turn), words = where ? core.areaLabel(where) : 'No GPS yet', picture = c.small.firstChild;
+      const where = shot.areaCheck?.where, corner = core.freeCornerFor(state.settings, turn), words = where ? core.areaLabel(where) : 'No GPS yet', button = c.small.firstChild, picture = button.firstChild;
       const lower = corner === 2 || corner === 3;
       Object.assign(c.small.style, { left: corner === 0 || corner === 3 ? '10px' : '', right: corner === 0 || corner === 3 ? '' : '10px', top: from + (corner < 0 ? (hh - 108) / 2 : lower ? hh - 118 : 10) + 'px' });
-      c.small.setAttribute('aria-label', 'Map, ' + words);
-      c.small.lastChild.className = map.whereClass(where); set(c.small.lastChild, words);
+      button.setAttribute('aria-label', 'Map, ' + words);
+      button.lastChild.className = map.whereClass(where); set(button.lastChild, words);
       map.draw(picture, ground, map.wholeArea(ground, fix, picture.clientWidth, picture.clientHeight, 12), fix, where, [], 0.75);
     }
   }
@@ -458,9 +468,9 @@ const textEditor = (t, edit) => [
   color('Text color', t.color, v => edit(() => { t.color = v; }), v => edit(() => { t.color = v; }, false)), slider('Text transparency', t.transparency, 0, 100, v => edit(() => { t.transparency = v; }, false)),
 ];
 const colorOf = (name, s, key, edit) => color(name, s[key], v => edit({ [key]: v }), v => edit({ [key]: v }, false));
-const boxEditor = (b, edit) => [
-  textEditor(b.text, edit), color('Background color', b.background, v => edit(() => { b.background = v; }), v => edit(() => { b.background = v; }, false)),
-  slider('Background transparency', b.backgroundTransparency, 0, 100, v => edit(() => { b.backgroundTransparency = v; }, false)),
+const boxEditor = (b, edit, background = true) => [
+  textEditor(b.text, edit), background && color('Background color', b.background, v => edit(() => { b.background = v; }), v => edit(() => { b.background = v; }, false)),
+  background && slider('Background transparency', b.backgroundTransparency, 0, 100, v => edit(() => { b.backgroundTransparency = v; }, false)),
 ];
 const live = (name, s, key, min, max, edit, unit) => slider(name, s[key], min, max, v => edit({ [key]: v }, false), unit);
 const inStrip = () => small('In the strip, the look comes from Text, strip and yellow line.');
@@ -575,14 +585,14 @@ const pages = {
   ]),
   logos: () => stampPage('Logos', 'logo', (s, edit) => [
     toggle('Show logos', s.show, v => edit({ show: v }, false)), areaLogos(), logoList(), live('Size', s, 'size', 50, 300, edit), live('Transparency', s, 'transparency', 0, 100, edit),
-    choice('Shape', ['ORIGINAL', 'ROUNDED', 'CIRCLE'].map(v => [v, title(v)]), s.shape, v => edit({ shape: v })), place(s.place, true, v => edit({ place: v })),
+    choice('Shape', ['ORIGINAL', 'ROUNDED', 'CIRCLE'].map(v => [v, title(v)]), s.shape, v => edit({ shape: v })), place(s.place, v => edit({ place: v })),
   ]),
   date: () => stampPage('Date and time', 'date', (s, edit) => {
     const t = sampleData().time;
     return [
       toggle('Show date and time', s.show, v => edit({ show: v }, false)), pick('Date format', ['DAY_MONTH_YEAR', 'LONG', 'ISO', 'US', 'DAY_FIRST'].map(v => [v, core.dateSample(v, t)]), s.date, v => edit({ date: v }, false)),
       pick('Time format', ['AM_PM', 'AM_PM_SECONDS', 'H24', 'H24_SECONDS', 'HIDDEN'].map(v => [v, core.timeSample(v, t) || 'No time']), s.time, v => edit({ time: v }, false)),
-      toggle('Show time zone', s.showOffset, v => edit({ showOffset: v }, false)), place(s.place, true, v => edit({ place: v })), s.place === 'STRIP' ? inStrip() : boxEditor(s.box, edit),
+      toggle('Show time zone', s.showOffset, v => edit({ showOffset: v }, false)), place(s.place, v => edit({ place: v })), s.place === 'STRIP' ? inStrip() : boxEditor(s.box, edit),
     ];
   }),
   location: () => stampPage('Location', 'location', (s, edit) => {
@@ -591,12 +601,12 @@ const pages = {
       toggle('Show location', s.show, v => edit({ show: v }, false)), choice('Coordinate system', DATUMS, s.datum, v => edit({ datum: v, format: s.format === 'MGRS' ? 'GRID' : s.format })),
       s.datum === 'LUZON1911' && small('The standard conversion is good to about 17 m. Do not use it for surveys.', 'warn'), choice('Format', formats, s.format, v => edit({ format: v })),
       s.datum !== 'WGS84' && s.format === 'GRID' && pick('Zone', ZONES, s.zone, v => edit({ zone: v }, false)), toggle('Show accuracy', s.accuracy, v => edit({ accuracy: v }, false)), toggle('Show altitude', s.altitude, v => edit({ altitude: v }, false)),
-      place(s.place, true, v => edit({ place: v })), s.place === 'STRIP' ? inStrip() : boxEditor(s.box, edit),
+      place(s.place, v => edit({ place: v })), s.place === 'STRIP' ? inStrip() : boxEditor(s.box, edit),
     ];
   }),
   compass: () => stampPage('Compass', 'compass', (s, edit) => [
-    toggle('Show compass', s.show, v => edit({ show: v }, false)), choice('Design', [['DIAL', 'Dial'], ['ARROW', 'Arrow'], ['TEXT', 'Text only']], s.design, v => edit({ design: v })), live('Size', s, 'size', 50, 300, edit),
-    place(s.place, false, v => edit({ place: v })), live('Transparency', s, 'transparency', 0, 100, edit), live('Box transparency', s, 'boxTransparency', 0, 100, edit), choice('North', [[true, 'True'], [false, 'Magnetic']], s.trueNorth, v => edit({ trueNorth: v })),
+    toggle('Show compass', s.show, v => edit({ show: v }, false)), choice('Design', [['DIAL', 'Dial'], ['ARROW', 'Arrow'], ['TEXT', 'Text only']], s.design, v => edit({ design: v })), place(s.place, v => edit({ place: v })),
+    s.place === 'STRIP' && s.design === 'TEXT' ? inStrip() : [live('Size', s, 'size', 50, 300, edit), live('Transparency', s, 'transparency', 0, 100, edit), s.place !== 'STRIP' && live('Box transparency', s, 'boxTransparency', 0, 100, edit)], choice('North', [[true, 'True'], [false, 'Magnetic']], s.trueNorth, v => edit({ trueNorth: v })),
     small('True north needs a GPS location. Without one, the magnetic direction is shown and marked “mag”.'), !motion && small('The compass is off because motion access was not allowed. Close the app, open it again and choose Allow.', 'warn'),
   ]),
   signature: () => stampPage('Signature', 'signature', (s, edit) => [
@@ -606,8 +616,8 @@ const pages = {
       signature ? second('Remove signature', () => store.putFile('signature' + state.userId, null).then(loadStampImages).then(again, fail('Not removed'))) : signaturePad(),
       link('Use a photo of a signature', () => chooseFile('image/*', f => photo.readSignature(f).then(saveSignature).catch(fail('The signature could not be used')))),
     ],
-    toggle('Show name and position', s.showName, v => edit({ showName: v }, false)), live('Size', s, 'size', 50, 300, edit), live('Signature transparency', s, 'transparency', 0, 100, edit), place(s.place, false, v => edit({ place: v })),
-    section('Name text, ink color and background'), boxEditor(s.box, edit),
+    toggle('Show name and position', s.showName, v => edit({ showName: v }, false)), live('Size', s, 'size', 50, 300, edit), live('Signature transparency', s, 'transparency', 0, 100, edit), place(s.place, v => edit({ place: v }), 'BOTTOM_RIGHT'),
+    section(s.place === 'STRIP' ? 'Name text and ink color' : 'Name text, ink color and background'), boxEditor(s.box, edit, s.place !== 'STRIP'),
   ]),
   onStamp: () => stampPage('Details on the stamp', 'details', (s, edit) => [
     [['area', 'Protected area'], ['user', 'User name'], ['site', 'Station or site'], ['category', 'Category'], ['number', 'Photo number'], ['note', 'Note']].map(([k, name]) => toggle(name, s[k], v => edit({ [k]: v }, false))),
@@ -655,7 +665,7 @@ const pages = {
     size.observe(picture);
     leave.push(() => { size.disconnect(); clearInterval(timer); });
     refresh();
-    const e = page('Map', back, null, { top: picture, foot: card });
+    const e = page('Map', back, null, { top: picture, foot: card, action: link('Options', () => mapOptions(a)) });
     e.classList.add('mappage');
     return e;
   },
@@ -694,7 +704,7 @@ const pages = {
       field('Protected area', v.name, n => { if (!a && v.prefix === core.prefixFor(v.name)) prefix.querySelector('input').value = v.prefix = core.prefixFor(n); v.name = n; button.disabled = !n.trim(); }), prefix, button,
       !a ? small('After saving, open it again here to add its boundary.') : [
         section('Boundary'), a.boundary ? h('div', null, 'Added') : boundaryHelp(), second(a.boundary ? 'Replace boundary file' : 'Add boundary file', () => addBoundary(a, again)),
-        a.boundary && link('Remove boundary', () => keepBoundary(a, '').then(again, fail('The boundary could not be removed')), 'start bad'),
+        a.boundary && link('Remove boundary', () => removeBoundary(a), 'start bad'),
       ],
       a && a.id !== state.areaId && link('Remove from list', () => store.deleteArea(a.id).then(back, fail('Not removed')), 'start bad'),
     ]);

@@ -66,8 +66,8 @@ export function field(title, value, oninput, { max = 120, lines = 1, hint, type 
 }
 
 const PLACES = ['TOP_LEFT', 'TOP', 'TOP_RIGHT', 'LEFT', 'CENTER', 'RIGHT', 'BOTTOM_LEFT', 'BOTTOM', 'BOTTOM_RIGHT'];
-export const place = (value, stripAllowed, onchange) => h('div', null, h('div', { style: 'margin-top:12px' }, 'Position'),
-  stripAllowed && choice(null, [[true, 'In the strip'], [false, 'On the photo']], value === 'STRIP', v => onchange(v ? 'STRIP' : value === 'STRIP' ? 'TOP_LEFT' : value)),
+export const place = (value, onchange, onPhoto = 'TOP_LEFT') => h('div', null, h('div', { style: 'margin-top:12px' }, 'Position'),
+  choice(null, [[true, 'In the strip'], [false, 'On the photo']], value === 'STRIP', v => onchange(v ? 'STRIP' : value === 'STRIP' ? onPhoto : value)),
   value !== 'STRIP' && h('div.place', null, PLACES.map(p => h('button', { class: p === value ? 'on' : '', 'aria-label': p.toLowerCase().replace('_', ' '), 'aria-pressed': '' + (p === value), onclick: () => onchange(p) }))));
 
 const SWATCHES = [0xffffff, 0xffc83d, 0x63d297, 0xff8a7a, 0x1f6b45, 0x0b1410];
